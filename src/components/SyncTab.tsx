@@ -856,7 +856,7 @@ export const SyncTab: React.FC<SyncTabProps> = ({
             <div className="flex-1 space-y-3 text-center sm:text-left">
               {currentRoomCode && (
                 <div className="flex items-center justify-center sm:justify-start gap-2">
-                  <span className="font-mono text-[22px] font-bold tracking-[0.16em] text-[#1B2C2E] px-3.5 py-2 rounded-xl bg-[#E8EEED] border border-[#C4D2D0] select-all">
+                  <span className="font-mono text-[18px] sm:text-[22px] font-bold tracking-[0.14em] sm:tracking-[0.16em] text-[#1B2C2E] px-3 sm:px-3.5 py-2 rounded-xl bg-[#E8EEED] border border-[#C4D2D0] select-all">
                     {formatRoomCode(currentRoomCode)}
                   </span>
                   <button
@@ -984,7 +984,7 @@ export const SyncTab: React.FC<SyncTabProps> = ({
   return (
     <div className="space-y-4">
       {/* Top Relay & Local Device Bar */}
-      <div className="cb-card p-4 space-y-3">
+      <div className="cb-card p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {officialUnlocked ? (
             <div className="flex flex-wrap items-center gap-3">
@@ -1502,7 +1502,7 @@ export const SyncTab: React.FC<SyncTabProps> = ({
                 {inboxItems.map((item) => (
                   <div
                     key={item.itemId}
-                    className="rounded-xl bg-[#E8EEED] border border-[#C4D2D0] px-4 py-3 flex items-center justify-between gap-3"
+                    className="rounded-xl bg-[#E8EEED] border border-[#C4D2D0] px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3"
                   >
                     <div className="min-w-0">
                       <div className="text-[13px] font-semibold text-[#1B2C2E] truncate">
@@ -1550,11 +1550,11 @@ export const SyncTab: React.FC<SyncTabProps> = ({
 
           {/* Paired Devices List */}
           <div className="cb-card p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-[14px] font-semibold text-[#1B2C2E]">
                 已配对设备 ({pairedDevices.length})
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   disabled={loadingInbox}
@@ -1650,13 +1650,13 @@ export const SyncTab: React.FC<SyncTabProps> = ({
                         }
                       }}
                       placeholder="XXXX-XXXX 或 synctool://pair?..."
-                      className="cb-input flex-1 px-3.5 py-2 rounded-xl font-mono text-[13px] text-[#1B2C2E]"
+                      className="cb-input flex-1 min-w-0 px-3 sm:px-3.5 py-2 rounded-xl font-mono text-[13px] text-[#1B2C2E]"
                     />
                     <button
                       type="button"
                       disabled={flowStarting || !isReadySyncInput(pairJoinInput)}
                       onClick={() => void handleStartPairJoin()}
-                      className="cb-btn-primary px-4 py-2 rounded-xl text-[13px] font-semibold"
+                      className="cb-btn-primary px-4 py-2 rounded-xl text-[13px] font-semibold shrink-0"
                     >
                       连接
                     </button>
@@ -1678,7 +1678,7 @@ export const SyncTab: React.FC<SyncTabProps> = ({
                   return (
                     <div
                       key={dev.deviceId}
-                      className="rounded-xl bg-[#E8EEED] border border-[#C4D2D0] px-4 py-3 flex items-center justify-between gap-3"
+                      className="rounded-xl bg-[#E8EEED] border border-[#C4D2D0] px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-9 h-9 rounded-xl bg-[#D4E8E5] border border-[#9AC4BD] flex items-center justify-center text-[#0B5A54] shrink-0">

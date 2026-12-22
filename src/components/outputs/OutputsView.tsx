@@ -128,24 +128,24 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 md:space-y-4">
       {/* Top Subscription Service Bar */}
-      <div className="cb-card px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <span className="h-8 px-3 rounded-lg border cb-badge-emerald text-[12.5px] font-medium inline-flex items-center gap-1.5">
+      <div className="cb-card px-3 py-3 md:px-4 flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-2.5 md:gap-3">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+          <span className="h-8 px-2.5 md:px-3 rounded-lg border cb-badge-emerald text-[12px] md:text-[12.5px] font-medium inline-flex items-center gap-1.5 shrink-0">
             <span className="w-2 h-2 rounded-full bg-[#136643]" />
             <span>运行中</span>
           </span>
 
-          <div className="cb-panel h-8 px-2.5 inline-flex items-center gap-2 max-w-[340px]">
-            <span className="font-mono text-[12px] text-[#4C6366] truncate select-all">
+          <div className="cb-panel h-8 px-2.5 inline-flex items-center gap-2 min-w-0 flex-1 md:flex-initial md:max-w-[340px]">
+            <span className="font-mono text-[12px] text-[#4C6366] truncate select-all min-w-0 flex-1">
               {activeUrl}
             </span>
             <button
               type="button"
               onClick={() => void handleCopyUrl(activeUrl, 'active')}
               title="复制当前激活订阅链接"
-              className="text-[#4C6366] hover:text-[#0F766E] shrink-0"
+              className="h-7 w-7 -mr-1 rounded inline-flex items-center justify-center text-[#4C6366] hover:text-[#0F766E] shrink-0"
             >
               {copiedKey === 'active' ? (
                 <Check className="w-3.5 h-3.5 text-[#136643]" />
@@ -158,35 +158,217 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
           <button
             type="button"
             onClick={() => void handleClashImportForUrl(activeUrl)}
-            className="h-8 px-3 cb-btn-secondary text-[12.5px] font-medium inline-flex items-center gap-1"
+            className="hidden md:inline-flex h-8 px-3 cb-btn-secondary text-[12.5px] font-medium items-center gap-1 shrink-0"
           >
             <ExternalLink className="w-3.5 h-3.5 text-[#0F766E]" />
             <span>导入 Clash</span>
           </button>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="grid grid-cols-3 md:flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => void handleClashImportForUrl(activeUrl)}
+            className="md:hidden h-9 px-2 cb-btn-secondary text-[12.5px] font-medium inline-flex items-center justify-center gap-1"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
+            <span className="truncate">导入 Clash</span>
+          </button>
           <button
             type="button"
             onClick={() => setImportOpen(true)}
-            className="h-8 px-3 cb-btn-secondary text-[12.5px] font-medium inline-flex items-center gap-1.5"
+            className="h-9 md:h-8 px-2.5 md:px-3 cb-btn-secondary text-[12.5px] font-medium inline-flex items-center justify-center gap-1.5"
           >
-            <Download className="w-3.5 h-3.5 text-[#0F766E]" />
-            <span>导入配置</span>
+            <Download className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
+            <span className="truncate">导入配置</span>
           </button>
           <button
             type="button"
             onClick={() => setWorkbenchState({ output: null, step: 0 })}
-            className="h-8 px-3.5 cb-btn-primary text-[12.5px] font-medium inline-flex items-center gap-1.5"
+            className="h-9 md:h-8 px-2.5 md:px-3.5 cb-btn-primary text-[12.5px] font-medium inline-flex items-center justify-center gap-1.5"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>新建配置</span>
+            <Plus className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">新建配置</span>
           </button>
         </div>
       </div>
 
-      {/* Config List Table */}
-      <div className="cb-card overflow-hidden">
+      {/* Mobile Config Cards */}
+      <div className="md:hidden space-y-2.5">
+        {snapshot.outputs.map((out) => {
+          const isActive = out.id === snapshot.activeOutputId;
+          const subUrl = buildOutputUrl(out);
+          const groupNames = getEffectiveGroupNames(out);
+          const isConfirmDelete = confirmDeleteId === out.id;
+
+          return (
+            <div
+              key={out.id}
+              className={`cb-card p-3.5 space-y-3 transition-colors ${
+                isActive ? 'border-[#0F766E] ring-1 ring-[#0F766E]/20' : ''
+              }`}
+            >
+              {/* Card Header: Name + Path + Active Toggle */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isActive) void onSelectOutput(out.id);
+                }}
+                className="w-full flex items-start gap-2.5 text-left min-w-0"
+              >
+                <span
+                  className={`mt-1.5 w-2.5 h-2.5 rounded-full shrink-0 transition-colors ${
+                    isActive
+                      ? 'bg-[#0F766E] ring-4 ring-[#D4E8E5]'
+                      : 'bg-[#C4D2D0]'
+                  }`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[14.5px] font-semibold text-[#1B2C2E] truncate">
+                      {out.name}
+                    </span>
+                    {isActive && (
+                      <span className="px-1.5 py-[1px] rounded cb-badge-jade text-[10.5px] font-medium shrink-0">
+                        当前
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11.5px] font-mono text-[#6F8588] truncate mt-0.5">
+                    /sub/{out.alias || out.id}.yaml
+                  </div>
+                </div>
+              </button>
+
+              {/* Quick Jump Chips: Strategy Groups & Nodes */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setWorkbenchState({ output: out, step: 0 })}
+                  className="px-2.5 py-2 rounded-xl bg-[#E8EEED] border border-[#C4D2D0] active:border-[#0F766E] text-left min-w-0"
+                >
+                  <div className="text-[11px] text-[#6F8588]">策略组</div>
+                  <div className="text-[12.5px] font-semibold text-[#0B5A54] truncate mt-0.5">
+                    {groupNames.length} 组
+                    {groupNames[0] ? ` · ${groupNames[0]}` : ''}
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWorkbenchState({ output: out, step: 1 })}
+                  className="px-2.5 py-2 rounded-xl bg-[#E8EEED] border border-[#C4D2D0] active:border-[#0F766E] text-left min-w-0"
+                >
+                  <div className="text-[11px] text-[#6F8588]">节点</div>
+                  <div className="text-[12.5px] font-semibold text-[#1B2C2E] truncate mt-0.5">
+                    {describeNodeScope(out)}
+                  </div>
+                </button>
+              </div>
+
+              {/* Card Actions */}
+              <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                {isConfirmDelete ? (
+                  <div className="w-full flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-medium text-[#AA303B]">
+                      确认删除此配置？
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="h-8 px-3 cb-btn-secondary text-[12px] font-medium"
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmDeleteId(null);
+                          void onDeleteOutput(out.id);
+                        }}
+                        className="h-8 px-3 rounded-lg bg-[#AA303B] text-white text-[12px] font-medium"
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setWorkbenchState({
+                          output: out,
+                          step: groupNames.length > 0 ? 2 : 0,
+                        })
+                      }
+                      className="h-9 px-3 rounded-lg cb-badge-jade text-[12.5px] font-semibold inline-flex items-center gap-1.5 shrink-0"
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                      <span>编排配置</span>
+                    </button>
+
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyUrl(subUrl, out.id)}
+                        title="复制链接"
+                        className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#4C6366] active:bg-[#D4E8E5] active:text-[#0F766E]"
+                      >
+                        {copiedKey === out.id ? (
+                          <Check className="w-4 h-4 text-[#136643]" />
+                        ) : (
+                          <Copy className="w-4 h-4" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQrTarget({ name: out.name, url: subUrl })}
+                        title="二维码"
+                        className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#4C6366] active:bg-[#D4E8E5] active:text-[#0F766E]"
+                      >
+                        <QrCode className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleClashImportForUrl(subUrl)}
+                        title="导入 Clash"
+                        className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#4C6366] active:bg-[#D4E8E5] active:text-[#0F766E]"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setYamlOutput(out)}
+                        title="预览 YAML"
+                        className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#4C6366] active:bg-[#D4E8E5] active:text-[#0F766E]"
+                      >
+                        <FileCode2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={snapshot.outputs.length <= 1}
+                        onClick={() => setConfirmDeleteId(out.id)}
+                        title={
+                          snapshot.outputs.length <= 1
+                            ? '至少保留一个配置'
+                            : '删除配置'
+                        }
+                        className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#6F8588] active:text-[#AA303B] active:bg-[#F4DFE0] disabled:opacity-35 disabled:pointer-events-none"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop Config List Table */}
+      <div className="hidden md:block cb-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>

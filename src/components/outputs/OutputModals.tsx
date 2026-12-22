@@ -200,7 +200,7 @@ export const OutputYamlModal: React.FC<OutputYamlModalProps> = ({
       ) : error ? (
         <div className="cb-panel p-4 text-[13px] text-[#AA303B]">{error}</div>
       ) : (
-        <pre className="cb-panel p-3.5 font-mono text-[12px] text-[#1B2C2E] leading-relaxed overflow-auto max-h-[60vh] select-all whitespace-pre">
+        <pre className="cb-panel p-3 sm:p-3.5 font-mono text-[12px] text-[#1B2C2E] leading-relaxed overflow-auto max-h-[65dvh] sm:max-h-[60vh] select-all whitespace-pre">
           {yamlText}
         </pre>
       )}
@@ -380,7 +380,7 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[12px] font-medium text-[#4C6366] mb-1">
                   名称

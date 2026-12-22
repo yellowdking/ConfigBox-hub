@@ -783,7 +783,7 @@ export function ExternalSubModal({
             className="w-full p-3 cb-input font-mono text-[12.5px] resize-none"
           />
         </div>
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
             <label className="block text-[12px] font-medium text-[#4C6366] mb-1">
               节点标签

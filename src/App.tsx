@@ -542,7 +542,7 @@ export function App() {
 
   if (loading || !snapshot) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center text-[#4C6366] text-[13.5px] font-medium">
+      <div className="h-[100dvh] w-screen flex items-center justify-center text-[#4C6366] text-[13.5px] font-medium">
         加载中...
       </div>
     );
@@ -576,12 +576,12 @@ export function App() {
   ];
 
   return (
-    <div className="h-screen w-screen flex flex-col text-[#1B2C2E] overflow-hidden relative">
+    <div className="h-[100dvh] w-screen flex flex-col text-[#1B2C2E] overflow-hidden relative">
       {/* TopBar (52px) */}
-      <header className="h-[52px] shrink-0 px-4 cb-topbar flex items-center justify-between gap-4 select-none z-20">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <header className="h-[52px] shrink-0 px-3 md:px-4 cb-topbar flex items-center justify-between gap-2 md:gap-4 select-none z-20">
+        <div className="flex items-center gap-2 md:gap-2.5 min-w-0 flex-1">
           <IceJadeLogo />
-          <span className="text-[16.5px] font-bold text-[#1B2C2E] tracking-tight">
+          <span className="hidden sm:inline text-[16.5px] font-bold text-[#1B2C2E] tracking-tight shrink-0">
             ConfigBox Hub
           </span>
           {snapshot.outputs.length > 0 && (
@@ -590,7 +590,8 @@ export function App() {
               onChange={(e) =>
                 void runSnapshotAction(() => api.selectOutput(e.target.value))
               }
-              className="ml-1 cb-input h-8 px-2.5 text-[12.5px] font-medium max-w-[240px]"
+              aria-label="当前配置"
+              className="sm:ml-1 cb-input h-8 px-2 md:px-2.5 text-[13px] md:text-[12.5px] font-medium flex-1 min-w-0 sm:flex-initial sm:max-w-[240px]"
             >
               {snapshot.outputs.map((out) => (
                 <option key={out.id} value={out.id}>
@@ -605,7 +606,7 @@ export function App() {
           <button
             type="button"
             onClick={() => setActiveTab('outputs')}
-            className={`h-8 px-3 rounded-lg border font-mono text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
+            className={`h-8 px-2.5 md:px-3 rounded-lg border font-mono text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
               snapshot.subServerRunning
                 ? 'cb-badge-emerald'
                 : 'cb-btn-secondary text-[#4C6366]'
@@ -623,8 +624,8 @@ export function App() {
 
       {/* Main Layout Below TopBar */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        {/* Left Navigation Rail (168px) */}
-        <aside className="w-[168px] shrink-0 cb-sidebar px-2.5 py-3 flex flex-col gap-1 select-none">
+        {/* Desktop Left Navigation Rail (168px) */}
+        <aside className="hidden md:flex w-[168px] shrink-0 cb-sidebar px-2.5 py-3 flex-col gap-1 select-none">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isSelected = activeTab === item.key;
@@ -662,8 +663,8 @@ export function App() {
         </aside>
 
         {/* Right Scrollable Workspace */}
-        <main className="flex-1 min-w-0 overflow-y-auto bg-transparent">
-          <div className="max-w-[1440px] mx-auto px-5 py-4">
+        <main className="flex-1 min-w-0 overflow-y-auto overscroll-y-contain bg-transparent">
+          <div className="max-w-[1440px] mx-auto px-3 py-3 md:px-5 md:py-4">
             {activeTab === 'outputs' && (
               <OutputsView
                 snapshot={snapshot}
@@ -847,6 +848,47 @@ export function App() {
         </main>
       </div>
 
+      {/* Mobile Bottom Navigation */}
+      <nav
+        aria-label="主导航"
+        className="md:hidden shrink-0 cb-bottom-nav grid grid-cols-3 gap-1 px-2 pt-1.5 select-none z-20"
+      >
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const isSelected = activeTab === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setActiveTab(item.key)}
+              className={`h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                isSelected
+                  ? 'cb-nav-active'
+                  : 'text-[#4C6366] active:bg-[#DCE5E4]/75 font-medium border border-transparent'
+              }`}
+            >
+              <span className="relative inline-flex items-center justify-center">
+                <Icon
+                  className={`w-[18px] h-[18px] ${
+                    isSelected ? 'text-[#0F766E]' : 'text-[#6F8588]'
+                  }`}
+                />
+                {typeof item.count === 'number' && (
+                  <span
+                    className={`ml-1 font-mono text-[11px] font-semibold tabular-nums ${
+                      isSelected ? 'text-[#0B5A54]' : 'text-[#6F8588]'
+                    }`}
+                  >
+                    {item.count}
+                  </span>
+                )}
+              </span>
+              <span className="text-[11px] leading-none">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
       {/* File Drop Overlay */}
       {fileDragActive && (
         <div className="fixed inset-0 z-40 bg-[#0F766E]/10 backdrop-blur-[2px] border-2 border-dashed border-[#0F766E] m-3 rounded-2xl flex items-center justify-center pointer-events-none">
@@ -934,7 +976,7 @@ export function App() {
       {/* Bottom-Right Toast */}
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl cb-card text-[13px] font-semibold transition-all inline-flex items-center gap-3 shadow-lg ${
+          className={`fixed bottom-[72px] left-3 right-3 md:bottom-5 md:left-auto md:right-5 z-50 px-4 py-2.5 rounded-xl cb-card text-[13px] font-semibold transition-all flex items-center justify-between md:justify-start gap-3 shadow-lg ${
             toast.isError
               ? 'border-[#E3B9BC] bg-[#F4DFE0] text-[#AA303B]'
               : 'border-[#9AC4BD] text-[#1B2C2E]'

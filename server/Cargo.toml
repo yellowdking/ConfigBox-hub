@@ -1,6 +1,6 @@
 [package]
 name = "configbox-hub"
-version = "1.0.0"
+version = "1.1.0"
 description = "ConfigBox Hub - Docker Clash / Mihomo Config & Subscription Server"
 authors = ["ConfigBox"]
 edition = "2021"

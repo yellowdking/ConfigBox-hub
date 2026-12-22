@@ -182,7 +182,7 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-[12px] font-medium text-[#4C6366] mb-1">
               类型
@@ -225,8 +225,8 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
         </div>
 
         {isProbe && (
-          <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
               <label className="block text-[12px] font-medium text-[#4C6366] mb-1">
                 测速 URL
               </label>
