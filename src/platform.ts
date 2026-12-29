@@ -5,6 +5,16 @@ export function getSubscriptionOrigin(effectivePort: number): string {
   return `http://127.0.0.1:${effectivePort}`;
 }
 
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(fn: (() => void) | null): void {
+  unauthorizedHandler = fn;
+}
+
+export function triggerUnauthorized(): void {
+  unauthorizedHandler?.();
+}
+
 function triggerBrowserClashImport(subUrl: string): void {
   const trimmed = subUrl.trim();
   if (!trimmed) {
@@ -40,9 +50,15 @@ export async function invokeRpc<T>(
 
   const resp = await fetch(`/api/rpc/${encodeURIComponent(cmd)}`, {
     method: 'POST',
+    credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(args ?? {}),
   });
+
+  if (resp.status === 401) {
+    triggerUnauthorized();
+    throw new Error('请先登录');
+  }
 
   let data: { ok?: boolean; result?: T; error?: string } | null = null;
   try {
@@ -74,9 +90,16 @@ function totalListenerCount(): number {
   return count;
 }
 
+export function closeEventSource(): void {
+  if (sharedEventSource) {
+    sharedEventSource.close();
+    sharedEventSource = null;
+  }
+}
+
 function ensureEventSource(): void {
   if (sharedEventSource || typeof EventSource === 'undefined') return;
-  const es = new EventSource('/api/events');
+  const es = new EventSource('/api/events', { withCredentials: true });
   es.onmessage = (msg) => {
     if (!msg.data) return;
     let parsed: { event?: string; payload?: unknown };

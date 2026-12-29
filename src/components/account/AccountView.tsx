@@ -1,0 +1,442 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Check,
+  Copy,
+  KeyRound,
+  LogOut,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
+import { authApi } from '../../authApi';
+import { formatError } from '../../api';
+import { copyToClipboard } from '../../utils/clipboard';
+import { QrCodeSvg } from '../common/QrCodeSvg';
+import type { AuthUser, PasskeyItem, WorkspaceSnapshot } from '../../types';
+
+export interface AccountViewProps {
+  user: AuthUser;
+  passkeyAllowed: boolean;
+  snapshot: WorkspaceSnapshot;
+  onRefreshStatus: () => Promise<void>;
+  onRefreshSnapshot: () => Promise<void>;
+  onLogout: () => Promise<void>;
+  onNotify: (msg: string, isError?: boolean) => void;
+}
+
+export const AccountView: React.FC<AccountViewProps> = ({
+  user,
+  passkeyAllowed,
+  snapshot,
+  onRefreshStatus,
+  onRefreshSnapshot,
+  onLogout,
+  onNotify,
+}) => {
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [changingPw, setChangingPw] = useState(false);
+
+  const [totpSetup, setTotpSetup] = useState<{ secret: string; otpauthUrl: string } | null>(null);
+  const [totpCode, setTotpCode] = useState('');
+  const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
+  const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
+
+  const [passkeys, setPasskeys] = useState<PasskeyItem[]>([]);
+  const [pkName, setPkName] = useState('');
+  const [confirmResetSub, setConfirmResetSub] = useState(false);
+
+  const loadPasskeys = useCallback(async () => {
+    try {
+      const res = await authApi.listPasskeys();
+      setPasskeys(res.passkeys);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPasskeys();
+  }, [loadPasskeys]);
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (changingPw) return;
+    setChangingPw(true);
+    try {
+      await authApi.changePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      onNotify('密码已更新');
+    } catch (err) {
+      onNotify(formatError(err), true);
+    } finally {
+      setChangingPw(false);
+    }
+  };
+
+  const handleStartTotp = async () => {
+    try {
+      const res = await authApi.totpSetup();
+      setTotpSetup(res);
+      setTotpCode('');
+      setBackupCodes(null);
+    } catch (err) {
+      onNotify(formatError(err), true);
+    }
+  };
+
+  const handleConfirmTotp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await authApi.totpConfirm(totpCode.trim());
+      setTotpSetup(null);
+      setTotpCode('');
+      setBackupCodes(res.backupCodes);
+      await onRefreshStatus();
+      onNotify('2FA 已开启');
+    } catch (err) {
+      onNotify(formatError(err), true);
+    }
+  };
+
+  const handleDisableTotp = async () => {
+    try {
+      await authApi.totpDisable();
+      setBackupCodes(null);
+      await onRefreshStatus();
+      onNotify('2FA 已关闭');
+    } catch (err) {
+      onNotify(formatError(err), true);
+    }
+  };
+
+  const handleAddPasskey = async () => {
+    try {
+      await authApi.registerPasskey(pkName.trim() || 'Passkey');
+      setPkName('');
+      await loadPasskeys();
+      onNotify('已添加 Passkey');
+    } catch (err) {
+      onNotify(formatError(err), true);
+    }
+  };
+
+  const handleDeletePasskey = async (id: string) => {
+    try {
+      await authApi.deletePasskey(id);
+      await loadPasskeys();
+      onNotify('已删除');
+    } catch (err) {
+      onNotify(formatError(err), true);
+    }
+  };
+
+  const handleToggleSub = async () => {
+    try {
+      await authApi.toggleSubscription(!snapshot.subEnabled);
+      await Promise.all([onRefreshStatus(), onRefreshSnapshot()]);
+      onNotify(snapshot.subEnabled ? '订阅已关闭' : '订阅已开启');
+    } catch (err) {
+      onNotify(formatError(err), true);
+    }
+  };
+
+  const handleResetSub = async () => {
+    try {
+      await authApi.resetSubscription();
+      setConfirmResetSub(false);
+      await onRefreshSnapshot();
+      onNotify('订阅链接已重置');
+    } catch (err) {
+      onNotify(formatError(err), true);
+    }
+  };
+
+  const handleToggleReceivePush = async () => {
+    try {
+      await authApi.updatePreferences(!user.allowReceivePush);
+      await onRefreshStatus();
+      onNotify('已更新');
+    } catch (err) {
+      onNotify(formatError(err), true);
+    }
+  };
+
+  const handleRegenRecovery = async () => {
+    try {
+      const res = await authApi.regenerateRecoveryKey();
+      setRecoveryKey(res.recoveryKey);
+      onNotify('已生成新恢复密钥');
+    } catch (err) {
+      onNotify(formatError(err), true);
+    }
+  };
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4">
+      {/* Profile & Subscription */}
+      <section className="cb-card p-4 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-[15px] font-semibold text-[#1B2C2E]">
+              {user.username}
+            </div>
+            <div className="text-[12px] text-[#6F8588]">
+              {user.role === 'admin' ? '管理员' : '普通用户'}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void onLogout()}
+            className="h-8 px-3 cb-btn-secondary text-[12.5px] font-medium inline-flex items-center gap-1.5"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>退出</span>
+          </button>
+        </div>
+
+        <div className="border-t border-[#C4D2D0] pt-3.5 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[13px] font-medium text-[#1B2C2E]">订阅地址</span>
+            <button
+              type="button"
+              onClick={() => void handleToggleSub()}
+              className={`h-8 px-3 rounded-lg text-[12.5px] font-medium border ${
+                snapshot.subEnabled ? 'cb-badge-emerald' : 'cb-btn-secondary text-[#6F8588]'
+              }`}
+            >
+              {snapshot.subEnabled ? '已开启' : '已关闭'}
+            </button>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-[13px] text-[#4C6366]">重置订阅链接</span>
+            {confirmResetSub ? (
+              <div className="flex items-center gap-1.5">
+                <button type="button" onClick={() => void handleResetSub()} className="h-7 px-2.5 rounded-lg bg-[#AA303B] text-white text-[12px]">
+                  确认
+                </button>
+                <button type="button" onClick={() => setConfirmResetSub(false)} className="h-7 px-2.5 cb-btn-secondary text-[12px]">
+                  取消
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmResetSub(true)}
+                className="h-8 px-3 cb-btn-secondary text-[12.5px] inline-flex items-center gap-1"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>重置</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="border-t border-[#C4D2D0] pt-3.5 flex items-center justify-between">
+          <span className="text-[13px] font-medium text-[#1B2C2E]">接收他人推送</span>
+          <button
+            type="button"
+            onClick={() => void handleToggleReceivePush()}
+            className={`h-8 px-3 rounded-lg text-[12.5px] font-medium border ${
+              user.allowReceivePush ? 'cb-badge-emerald' : 'cb-btn-secondary text-[#6F8588]'
+            }`}
+          >
+            {user.allowReceivePush ? '已允许' : '已拒绝'}
+          </button>
+        </div>
+
+        <div className="border-t border-[#C4D2D0] pt-3.5 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[13px] font-medium text-[#1B2C2E]">恢复密钥</span>
+            <button
+              type="button"
+              onClick={() => void handleRegenRecovery()}
+              className="h-8 px-3 cb-btn-secondary text-[12.5px]"
+            >
+              重新生成
+            </button>
+          </div>
+          {recoveryKey && (
+            <div className="cb-panel p-2.5 flex items-center gap-2">
+              <span className="font-mono text-[11.5px] break-all flex-1 select-all">
+                {recoveryKey}
+              </span>
+              <button
+                type="button"
+                onClick={() => void copyToClipboard(recoveryKey).then(() => onNotify('已复制'))}
+                className="h-7 w-7 rounded inline-flex items-center justify-center text-[#4C6366] hover:text-[#0F766E] shrink-0"
+              >
+                <Copy className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Password */}
+      <section className="cb-card p-4 space-y-3.5">
+        <h2 className="text-[14.5px] font-semibold text-[#1B2C2E]">修改密码</h2>
+        <form onSubmit={handleChangePassword} className="space-y-2.5">
+          <input
+            type="password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            placeholder="当前密码"
+            className="cb-input w-full h-9 px-3 text-[13px]"
+          />
+          <input
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="新密码"
+            className="cb-input w-full h-9 px-3 text-[13px]"
+          />
+          <button
+            type="submit"
+            disabled={changingPw || !currentPassword || newPassword.length < 6}
+            className="h-9 px-4 cb-btn-primary text-[13px] font-medium"
+          >
+            更新密码
+          </button>
+        </form>
+      </section>
+
+      {/* 2FA */}
+      <section className="cb-card p-4 space-y-3.5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[14.5px] font-semibold text-[#1B2C2E] inline-flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 text-[#0F766E]" />
+            <span>两步验证</span>
+          </h2>
+          {user.totpEnabled ? (
+            <button
+              type="button"
+              onClick={() => void handleDisableTotp()}
+              className="h-8 px-3 cb-btn-secondary text-[12.5px] text-[#AA303B]"
+            >
+              关闭
+            </button>
+          ) : !totpSetup ? (
+            <button
+              type="button"
+              onClick={() => void handleStartTotp()}
+              className="h-8 px-3 cb-btn-primary text-[12.5px]"
+            >
+              开启
+            </button>
+          ) : null}
+        </div>
+
+        {totpSetup && (
+          <form onSubmit={handleConfirmTotp} className="space-y-3">
+            <div className="flex flex-col items-center gap-2.5 cb-panel p-3">
+              <QrCodeSvg value={totpSetup.otpauthUrl} size={160} />
+              <div className="font-mono text-[11.5px] text-[#4C6366] break-all select-all">
+                {totpSetup.secret}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value)}
+                placeholder="6 位验证码"
+                className="cb-input flex-1 h-9 px-3 font-mono text-[13px]"
+              />
+              <button
+                type="submit"
+                disabled={totpCode.trim().length < 6}
+                className="h-9 px-4 cb-btn-primary text-[13px]"
+              >
+                确认
+              </button>
+            </div>
+          </form>
+        )}
+
+        {backupCodes && (
+          <div className="cb-panel p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[12px] font-medium text-[#1B2C2E]">备用码</span>
+              <button
+                type="button"
+                onClick={() =>
+                  void copyToClipboard(backupCodes.join('\n')).then(() => onNotify('已复制'))
+                }
+                className="text-[12px] text-[#0F766E] inline-flex items-center gap-1"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>复制全部</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 font-mono text-[12px] text-[#1B2C2E]">
+              {backupCodes.map((c) => (
+                <div key={c}>{c}</div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Passkey */}
+      <section className="cb-card p-4 space-y-3.5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[14.5px] font-semibold text-[#1B2C2E] inline-flex items-center gap-1.5">
+            <KeyRound className="w-4 h-4 text-[#0F766E]" />
+            <span>Passkey</span>
+          </h2>
+          {!passkeyAllowed && (
+            <span className="text-[11.5px] text-[#6F8588]">需 HTTPS 域名</span>
+          )}
+        </div>
+
+        {passkeyAllowed && (
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={pkName}
+              onChange={(e) => setPkName(e.target.value)}
+              placeholder="设备名称"
+              className="cb-input flex-1 h-9 px-3 text-[13px]"
+            />
+            <button
+              type="button"
+              onClick={() => void handleAddPasskey()}
+              className="h-9 px-3 cb-btn-primary text-[12.5px] inline-flex items-center gap-1 shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>添加</span>
+            </button>
+          </div>
+        )}
+
+        {passkeys.length === 0 ? (
+          <div className="cb-panel py-5 text-center text-[12.5px] text-[#6F8588]">
+            未绑定
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {passkeys.map((pk) => (
+              <div key={pk.id} className="cb-panel px-3 py-2 flex items-center justify-between">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium text-[#1B2C2E] truncate">
+                    {pk.name}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleDeletePasskey(pk.id)}
+                  className="h-7 w-7 rounded inline-flex items-center justify-center text-[#6F8588] hover:text-[#AA303B] hover:bg-[#F4DFE0]"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+};

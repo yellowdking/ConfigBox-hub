@@ -1,18 +1,27 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { listenEvent as listen } from './platform';
+import {
+  closeEventSource,
+  listenEvent as listen,
+  setUnauthorizedHandler,
+} from './platform';
 import {
   FileCode2,
   Globe,
-  RefreshCw,
+  Inbox,
+  Shield,
   Share2,
+  User,
   type LucideIcon,
 } from 'lucide-react';
 import { api, formatError } from './api';
+import { authApi } from './authApi';
 import type {
   AppModule,
+  AuthStatus,
   LatencyState,
   ProxyGroupEntry,
   ProxyNode,
+  PushInboxItem,
   SpeedtestMode,
   SpeedtestProgressEvent,
   SpeedtestProgressSummary,
@@ -22,7 +31,10 @@ import type {
 import { ModalShell } from './components/common/ModalShell';
 import { OutputsView } from './components/outputs/OutputsView';
 import { NodesView } from './components/nodes/NodesView';
-import { SyncTab } from './components/SyncTab';
+import { AuthView } from './components/auth/AuthView';
+import { PushView } from './components/push/PushView';
+import { AccountView } from './components/account/AccountView';
+import { AdminView } from './components/admin/AdminView';
 
 const IceJadeLogo: React.FC = () => (
   <svg
@@ -135,7 +147,9 @@ interface ActiveSpeedtestRun {
 }
 
 export function App() {
+  const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
+  const [inbox, setInbox] = useState<PushInboxItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<AppModule>('outputs');
 
@@ -179,6 +193,31 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  const refreshAuthStatus = useCallback(async () => {
+    try {
+      const st = await authApi.status();
+      setAuthStatus(st);
+      if (!st.authenticated) {
+        closeEventSource();
+        setSnapshot(null);
+        setInbox([]);
+      }
+      return st;
+    } catch (err) {
+      notify(formatError(err), true);
+      return null;
+    }
+  }, [notify]);
+
+  const refreshInbox = useCallback(async () => {
+    try {
+      const res = await authApi.listInbox();
+      setInbox(res.items);
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const refreshSnapshot = useCallback(async () => {
     try {
       const snap = await api.getSnapshot();
@@ -190,24 +229,71 @@ export function App() {
     }
   }, [notify]);
 
-  useEffect(() => {
-    void refreshSnapshot();
+  const handleAuthenticated = useCallback(async () => {
+    setLoading(true);
+    const st = await refreshAuthStatus();
+    if (st?.authenticated) {
+      await Promise.all([refreshSnapshot(), refreshInbox()]);
+    } else {
+      setLoading(false);
+    }
+  }, [refreshAuthStatus, refreshInbox, refreshSnapshot]);
 
-    let unlistenFn: (() => void) | undefined;
+  const handleLogout = useCallback(async () => {
+    await authApi.logout().catch(() => undefined);
+    closeEventSource();
+    setSnapshot(null);
+    setInbox([]);
+    setActiveTab('outputs');
+    await refreshAuthStatus();
+  }, [refreshAuthStatus]);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      closeEventSource();
+      setSnapshot(null);
+      setInbox([]);
+      void refreshAuthStatus();
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [refreshAuthStatus]);
+
+  useEffect(() => {
+    void (async () => {
+      const st = await refreshAuthStatus();
+      if (st?.authenticated) {
+        await Promise.all([refreshSnapshot(), refreshInbox()]);
+      } else {
+        setLoading(false);
+      }
+    })();
+  }, [refreshAuthStatus, refreshInbox, refreshSnapshot]);
+
+  useEffect(() => {
+    if (!authStatus?.authenticated) return;
+    let unlistenSnap: (() => void) | undefined;
+    let unlistenPush: (() => void) | undefined;
     listen('snapshot-updated', () => {
       void refreshSnapshot();
     })
       .then((fn) => {
-        unlistenFn = fn;
+        unlistenSnap = fn;
       })
-      .catch(() => {
-        // Ignore listener setup failures
-      });
+      .catch(() => undefined);
+    listen('push-inbox-updated', () => {
+      void refreshInbox();
+      notify('收到新推送');
+    })
+      .then((fn) => {
+        unlistenPush = fn;
+      })
+      .catch(() => undefined);
 
     return () => {
-      unlistenFn?.();
+      unlistenSnap?.();
+      unlistenPush?.();
     };
-  }, [refreshSnapshot]);
+  }, [authStatus?.authenticated, notify, refreshInbox, refreshSnapshot]);
 
   const runSnapshotAction = useCallback(
     async (
@@ -267,6 +353,7 @@ export function App() {
 
   // Live streaming listener for speedtest-progress events
   useEffect(() => {
+    if (!authStatus?.authenticated) return;
     let unlistenProgress: (() => void) | undefined;
     listen<SpeedtestProgressEvent>('speedtest-progress', (event) => {
       const ev = event.payload;
@@ -354,7 +441,7 @@ export function App() {
     return () => {
       unlistenProgress?.();
     };
-  }, []);
+  }, [authStatus?.authenticated]);
 
   const cancelPreviousRunState = useCallback(() => {
     const prevRun = activeRunRef.current;
@@ -540,6 +627,40 @@ export function App() {
     };
   }, []);
 
+  if (!authStatus) {
+    return (
+      <div className="h-[100dvh] w-screen flex items-center justify-center text-[#4C6366] text-[13.5px] font-medium">
+        加载中...
+      </div>
+    );
+  }
+
+  if (!authStatus.authenticated || !authStatus.user) {
+    return (
+      <>
+        <AuthView
+          status={authStatus}
+          onAuthenticated={handleAuthenticated}
+          onRefreshStatus={async () => {
+            await refreshAuthStatus();
+          }}
+          onNotify={notify}
+        />
+        {toast && (
+          <div
+            className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl cb-card text-[13px] font-semibold shadow-lg ${
+              toast.isError
+                ? 'border-[#E3B9BC] bg-[#F4DFE0] text-[#AA303B]'
+                : 'border-[#9AC4BD] text-[#1B2C2E]'
+            }`}
+          >
+            {toast.text}
+          </div>
+        )}
+      </>
+    );
+  }
+
   if (loading || !snapshot) {
     return (
       <div className="h-[100dvh] w-screen flex items-center justify-center text-[#4C6366] text-[13.5px] font-medium">
@@ -548,7 +669,7 @@ export function App() {
     );
   }
 
-  const subPort = snapshot.subPort || snapshot.settings.subPort || 17890;
+  const currentUser = authStatus.user;
 
   const navItems: Array<{
     key: AppModule;
@@ -569,10 +690,25 @@ export function App() {
       count: snapshot.nodes.length,
     },
     {
-      key: 'sync',
-      label: '多端同步',
-      icon: RefreshCw,
+      key: 'push',
+      label: '推送',
+      icon: Inbox,
+      count: inbox.length > 0 ? inbox.length : undefined,
     },
+    {
+      key: 'account',
+      label: '账号',
+      icon: User,
+    },
+    ...(currentUser.role === 'admin'
+      ? [
+          {
+            key: 'admin' as AppModule,
+            label: '管理',
+            icon: Shield,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -687,6 +823,43 @@ export function App() {
                     '已删除订阅',
                   )
                 }
+                onCloneOutput={async (outputId, newName, clearNodes) => {
+                  try {
+                    const res = await api.cloneOutput(
+                      outputId,
+                      newName,
+                      clearNodes,
+                    );
+                    setSnapshot(res.snapshot);
+                    notify('已克隆配置');
+                    return (
+                      res.snapshot.outputs.find(
+                        (o) => o.id === res.clonedOutputId,
+                      ) ?? null
+                    );
+                  } catch (err) {
+                    notify(formatError(err), true);
+                    return null;
+                  }
+                }}
+                onToggleSub={async (enabled) => {
+                  try {
+                    await authApi.toggleSubscription(enabled);
+                    await Promise.all([refreshAuthStatus(), refreshSnapshot()]);
+                    notify(enabled ? '订阅已开启' : '订阅已关闭');
+                  } catch (err) {
+                    notify(formatError(err), true);
+                  }
+                }}
+                onResetSubToken={async () => {
+                  try {
+                    await authApi.resetSubscription();
+                    await refreshSnapshot();
+                    notify('订阅链接已重置');
+                  } catch (err) {
+                    notify(formatError(err), true);
+                  }
+                }}
                 onImportFullClashUrl={(
                   url,
                   name,
@@ -837,10 +1010,38 @@ export function App() {
               />
             )}
 
-            {activeTab === 'sync' && (
-              <SyncTab
+            {activeTab === 'push' && (
+              <PushView
+                user={currentUser}
+                globalPushEnabled={authStatus.globalPushEnabled}
                 snapshot={snapshot}
+                inbox={inbox}
+                onRefreshInbox={refreshInbox}
                 onSnapshotUpdated={setSnapshot}
+                onNotify={notify}
+              />
+            )}
+
+            {activeTab === 'account' && (
+              <AccountView
+                user={currentUser}
+                passkeyAllowed={authStatus.passkeyAllowed}
+                snapshot={snapshot}
+                onRefreshStatus={async () => {
+                  await refreshAuthStatus();
+                }}
+                onRefreshSnapshot={refreshSnapshot}
+                onLogout={handleLogout}
+                onNotify={notify}
+              />
+            )}
+
+            {activeTab === 'admin' && currentUser.role === 'admin' && (
+              <AdminView
+                currentUser={currentUser}
+                onRefreshStatus={async () => {
+                  await refreshAuthStatus();
+                }}
                 onNotify={notify}
               />
             )}
@@ -851,7 +1052,9 @@ export function App() {
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="主导航"
-        className="md:hidden shrink-0 cb-bottom-nav grid grid-cols-3 gap-1 px-2 pt-1.5 select-none z-20"
+        className={`md:hidden shrink-0 cb-bottom-nav grid gap-1 px-2 pt-1.5 select-none z-20 ${
+          navItems.length >= 5 ? 'grid-cols-5' : 'grid-cols-4'
+        }`}
       >
         {navItems.map((item) => {
           const Icon = item.icon;

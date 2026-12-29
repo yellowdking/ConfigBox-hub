@@ -1,7 +1,8 @@
-use configbox_hub_lib::speedtest;
-use configbox_hub_lib::storage::StorageManager;
+use configbox_hub_lib::auth::SessionStore;
+use configbox_hub_lib::db::DbStore;
+use configbox_hub_lib::storage::detect_data_root;
+use configbox_hub_lib::tenant::{cleanup_runtime_tmp, TenantHub};
 use configbox_hub_lib::web_server::build_web_router;
-use configbox_hub_lib::AppRuntime;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
@@ -90,15 +91,19 @@ async fn main() {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("./dist"));
 
-    let storage = StorageManager::new();
-    let data_dir = storage.data_dir_string();
-    let runtime = Arc::new(AppRuntime::new(storage, port));
+    let (data_root, _) = detect_data_root();
+    let data_dir = data_root.to_string_lossy().to_string();
+    let db = Arc::new(
+        DbStore::open(&data_root.join("configbox.db"))
+            .unwrap_or_else(|e| panic!("failed to open sqlite db: {e}")),
+    );
+    let hub = Arc::new(TenantHub::new(data_root.clone(), db, port));
+    let sessions = Arc::new(SessionStore::new());
 
-    let rt_cleanup = runtime.clone();
+    let cleanup_root = data_root.clone();
     tokio::spawn(async move {
-        let root = rt_cleanup.data_dir_path();
         let _ = tokio::task::spawn_blocking(move || {
-            speedtest::cleanup_stale_helpers(&root);
+            cleanup_runtime_tmp(&cleanup_root);
         })
         .await;
     });
@@ -110,7 +115,7 @@ async fn main() {
 
     println!("ConfigBox Hub listening on http://{bind_addr} (data: {data_dir})");
 
-    let router = build_web_router(runtime.clone(), static_dir);
+    let router = build_web_router(hub.clone(), sessions, static_dir);
     if let Err(e) = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown_signal())
         .await
@@ -118,5 +123,5 @@ async fn main() {
         eprintln!("ConfigBox Hub server error: {e}");
     }
 
-    runtime.shutdown();
+    hub.shutdown();
 }

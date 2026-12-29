@@ -1,0 +1,405 @@
+import React, { useState } from 'react';
+import { Check, Copy, KeyRound, Loader2 } from 'lucide-react';
+import { authApi } from '../../authApi';
+import { formatError } from '../../api';
+import { copyToClipboard } from '../../utils/clipboard';
+import type { AuthStatus } from '../../types';
+
+const LogoMark: React.FC = () => (
+  <svg viewBox="0 0 28 28" className="w-8 h-8 shrink-0" aria-hidden="true">
+    <polygon points="14,2 25,8.2 14,14.4 3,8.2" fill="#D4E8E5" stroke="#0F766E" strokeWidth="1.2" strokeLinejoin="round" />
+    <polygon points="3,8.2 14,14.4 14,26 3,19.8" fill="#9AC4BD" stroke="#0F766E" strokeWidth="1.2" strokeLinejoin="round" />
+    <polygon points="25,8.2 14,14.4 14,26 25,19.8" fill="#0F766E" stroke="#0B5E58" strokeWidth="1.2" strokeLinejoin="round" />
+  </svg>
+);
+
+export interface AuthViewProps {
+  status: AuthStatus;
+  onAuthenticated: () => Promise<void>;
+  onRefreshStatus: () => Promise<void>;
+  onNotify: (msg: string, isError?: boolean) => void;
+}
+
+export const AuthView: React.FC<AuthViewProps> = ({
+  status,
+  onAuthenticated,
+  onRefreshStatus,
+  onNotify,
+}) => {
+  const [mode, setMode] = useState<'login' | 'register'>(
+    !status.initialized ? 'register' : 'login',
+  );
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+  const [unlockPw, setUnlockPw] = useState('');
+  const [recoveryKeyInput, setRecoveryKeyInput] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [showClearMode, setShowClearMode] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  const [pendingRecoveryKey, setPendingRecoveryKey] = useState<string | null>(null);
+  const [savedConfirmed, setSavedConfirmed] = useState(false);
+  const [copiedKey, setCopiedKey] = useState(false);
+
+  const handleCopyRecovery = async () => {
+    if (!pendingRecoveryKey) return;
+    try {
+      await copyToClipboard(pendingRecoveryKey);
+      setCopiedKey(true);
+      onNotify('已复制');
+      window.setTimeout(() => setCopiedKey(false), 1500);
+    } catch {
+      onNotify('复制失败', true);
+    }
+  };
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    setError('');
+    setSubmitting(true);
+    try {
+      if (!status.initialized || mode === 'register') {
+        const res = await authApi.register(username.trim(), password);
+        setPendingRecoveryKey(res.recoveryKey);
+        setSavedConfirmed(false);
+      } else {
+        const res = await authApi.login(username.trim(), password);
+        if (res.state === 'unlocked') {
+          await onAuthenticated();
+        } else {
+          await onRefreshStatus();
+        }
+      }
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handlePasskeyLogin = async () => {
+    if (submitting) return;
+    setError('');
+    setSubmitting(true);
+    try {
+      const res = await authApi.loginWithPasskey();
+      if (res.state === 'unlocked') {
+        await onAuthenticated();
+      } else {
+        await onRefreshStatus();
+      }
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleTotpSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    setError('');
+    setSubmitting(true);
+    try {
+      await authApi.verifyTotp(totpCode.trim());
+      await onAuthenticated();
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleUnlockPwSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    setError('');
+    setSubmitting(true);
+    try {
+      await authApi.unlockPassword(unlockPw);
+      await onAuthenticated();
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRecoverSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    setError('');
+    setSubmitting(true);
+    try {
+      await authApi.recoverVault(recoveryKeyInput.trim(), newPassword);
+      await onAuthenticated();
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResetVaultSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting || !confirmClear) return;
+    setError('');
+    setSubmitting(true);
+    try {
+      const res = await authApi.resetVault(newPassword);
+      setPendingRecoveryKey(res.recoveryKey);
+      setSavedConfirmed(false);
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCancelPending = async () => {
+    await authApi.logout().catch(() => undefined);
+    setError('');
+    setTotpCode('');
+    setUnlockPw('');
+    setRecoveryKeyInput('');
+    setNewPassword('');
+    setShowClearMode(false);
+    await onRefreshStatus();
+  };
+
+  if (pendingRecoveryKey) {
+    return (
+      <div className="min-h-[100dvh] w-screen flex items-center justify-center p-4">
+        <div className="cb-card w-full max-w-md p-6 space-y-4">
+          <div className="flex items-center gap-2.5">
+            <LogoMark />
+            <h1 className="text-[18px] font-bold text-[#1B2C2E]">保存恢复密钥</h1>
+          </div>
+          <div className="cb-panel p-3.5 font-mono text-[13px] text-[#1B2C2E] break-all select-all leading-relaxed">
+            {pendingRecoveryKey}
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleCopyRecovery()}
+            className="w-full h-9 cb-btn-secondary text-[13px] font-medium inline-flex items-center justify-center gap-1.5"
+          >
+            {copiedKey ? <Check className="w-4 h-4 text-[#136643]" /> : <Copy className="w-4 h-4" />}
+            <span>{copiedKey ? '已复制' : '复制'}</span>
+          </button>
+          <label className="flex items-center gap-2 text-[13px] text-[#1B2C2E] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={savedConfirmed}
+              onChange={(e) => setSavedConfirmed(e.target.checked)}
+              className="w-4 h-4 accent-[#0F766E]"
+            />
+            <span>已保存恢复密钥</span>
+          </label>
+          <button
+            type="button"
+            disabled={!savedConfirmed}
+            onClick={() => {
+              setPendingRecoveryKey(null);
+              void onAuthenticated();
+            }}
+            className="w-full h-10 cb-btn-primary text-[13.5px] font-semibold"
+          >
+            进入
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-[100dvh] w-screen flex items-center justify-center p-4">
+      <div className="cb-card w-full max-w-sm p-6 space-y-4">
+        <div className="flex items-center gap-2.5">
+          <LogoMark />
+          <div className="text-[18px] font-bold text-[#1B2C2E] tracking-tight">
+            {status.state === 'pending_totp'
+              ? '两步验证'
+              : status.state === 'pending_unlock'
+                ? '解锁'
+                : !status.initialized
+                  ? '创建管理员'
+                  : 'ConfigBox Hub'}
+          </div>
+        </div>
+
+        {status.state === 'pending_totp' ? (
+          <form onSubmit={handleTotpSubmit} className="space-y-3">
+            <input
+              type="text"
+              autoFocus
+              value={totpCode}
+              onChange={(e) => setTotpCode(e.target.value)}
+              placeholder="验证码或备用码"
+              className="cb-input w-full h-10 px-3 font-mono text-[14px]"
+            />
+            {error && <div className="text-[12.5px] text-[#AA303B]">{error}</div>}
+            <button type="submit" disabled={submitting || !totpCode.trim()} className="w-full h-10 cb-btn-primary text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5">
+              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>验证</span>
+            </button>
+            <button type="button" onClick={() => void handleCancelPending()} className="w-full h-9 cb-btn-ghost text-[13px]">
+              返回登录
+            </button>
+          </form>
+        ) : status.state === 'pending_unlock' && status.unlockReason === 'passkey_no_prf' ? (
+          <form onSubmit={handleUnlockPwSubmit} className="space-y-3">
+            <input
+              type="password"
+              autoFocus
+              value={unlockPw}
+              onChange={(e) => setUnlockPw(e.target.value)}
+              placeholder="输入登录密码"
+              className="cb-input w-full h-10 px-3 text-[13.5px]"
+            />
+            {error && <div className="text-[12.5px] text-[#AA303B]">{error}</div>}
+            <button type="submit" disabled={submitting || !unlockPw} className="w-full h-10 cb-btn-primary text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5">
+              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>解锁</span>
+            </button>
+            <button type="button" onClick={() => void handleCancelPending()} className="w-full h-9 cb-btn-ghost text-[13px]">
+              返回登录
+            </button>
+          </form>
+        ) : status.state === 'pending_unlock' ? (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 p-1 rounded-lg bg-[#DCE5E4] border border-[#C4D2D0]">
+              <button
+                type="button"
+                onClick={() => { setShowClearMode(false); setError(''); }}
+                className={`h-8 rounded-md text-[12.5px] font-medium ${!showClearMode ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm' : 'text-[#4C6366]'}`}
+              >
+                恢复数据
+              </button>
+              <button
+                type="button"
+                onClick={() => { setShowClearMode(true); setError(''); }}
+                className={`h-8 rounded-md text-[12.5px] font-medium ${showClearMode ? 'bg-[#F3F6F6] text-[#AA303B] shadow-sm' : 'text-[#4C6366]'}`}
+              >
+                清空重建
+              </button>
+            </div>
+            {!showClearMode ? (
+              <form onSubmit={handleRecoverSubmit} className="space-y-3">
+                <input
+                  type="text"
+                  value={recoveryKeyInput}
+                  onChange={(e) => setRecoveryKeyInput(e.target.value)}
+                  placeholder="恢复密钥"
+                  className="cb-input w-full h-10 px-3 font-mono text-[12.5px]"
+                />
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="设置新密码"
+                  className="cb-input w-full h-10 px-3 text-[13.5px]"
+                />
+                {error && <div className="text-[12.5px] text-[#AA303B]">{error}</div>}
+                <button type="submit" disabled={submitting || !recoveryKeyInput.trim() || newPassword.length < 6} className="w-full h-10 cb-btn-primary text-[13.5px] font-semibold">
+                  恢复并设置新密码
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleResetVaultSubmit} className="space-y-3">
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="设置新密码"
+                  className="cb-input w-full h-10 px-3 text-[13.5px]"
+                />
+                <label className="flex items-center gap-2 text-[12.5px] text-[#AA303B] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={confirmClear}
+                    onChange={(e) => setConfirmClear(e.target.checked)}
+                    className="w-4 h-4 accent-[#AA303B]"
+                  />
+                  <span>确认清空旧配置并重新开始</span>
+                </label>
+                {error && <div className="text-[12.5px] text-[#AA303B]">{error}</div>}
+                <button type="submit" disabled={submitting || !confirmClear || newPassword.length < 6} className="w-full h-10 rounded-lg bg-[#AA303B] text-white text-[13.5px] font-semibold disabled:opacity-45">
+                  清空并继续
+                </button>
+              </form>
+            )}
+            <button type="button" onClick={() => void handleCancelPending()} className="w-full h-9 cb-btn-ghost text-[13px]">
+              返回登录
+            </button>
+          </div>
+        ) : (
+          <>
+            {status.initialized && status.registrationEnabled && (
+              <div className="grid grid-cols-2 p-1 rounded-lg bg-[#DCE5E4] border border-[#C4D2D0]">
+                <button
+                  type="button"
+                  onClick={() => { setMode('login'); setError(''); }}
+                  className={`h-8 rounded-md text-[13px] font-medium ${mode === 'login' ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm' : 'text-[#4C6366]'}`}
+                >
+                  登录
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setMode('register'); setError(''); }}
+                  className={`h-8 rounded-md text-[13px] font-medium ${mode === 'register' ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm' : 'text-[#4C6366]'}`}
+                >
+                  注册
+                </button>
+              </div>
+            )}
+
+            <form onSubmit={handleAuthSubmit} className="space-y-3">
+              <input
+                type="text"
+                autoFocus
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="用户名"
+                className="cb-input w-full h-10 px-3 text-[13.5px]"
+              />
+              <input
+                type="password"
+                autoComplete={!status.initialized || mode === 'register' ? 'new-password' : 'current-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="密码"
+                className="cb-input w-full h-10 px-3 text-[13.5px]"
+              />
+              {error && <div className="text-[12.5px] text-[#AA303B]">{error}</div>}
+              <button
+                type="submit"
+                disabled={submitting || !username.trim() || password.length < 6}
+                className="w-full h-10 cb-btn-primary text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5"
+              >
+                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{!status.initialized ? '创建并进入' : mode === 'register' ? '注册' : '登录'}</span>
+              </button>
+            </form>
+
+            {status.initialized && mode === 'login' && status.passkeyAllowed && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handlePasskeyLogin()}
+                className="w-full h-9 cb-btn-secondary text-[13px] font-medium inline-flex items-center justify-center gap-1.5"
+              >
+                <KeyRound className="w-4 h-4 text-[#0F766E]" />
+                <span>Passkey 登录</span>
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+};

@@ -722,9 +722,11 @@ export const ConfigWorkbenchModal: React.FC<ConfigWorkbenchModalProps> = ({
   ]);
 
   const effectivePort = snapshot.subPort || snapshot.settings.subPort || 17890;
-  const subUrl = `${getSubscriptionOrigin(effectivePort)}/sub/${encodeURIComponent(
-    (alias || draftId).trim(),
-  )}.yaml`;
+  const subUrl = snapshot.subToken
+    ? `${getSubscriptionOrigin(effectivePort)}/sub/${encodeURIComponent(
+        snapshot.subToken,
+      )}/${encodeURIComponent((alias || draftId).trim())}.yaml`
+    : '';
 
   const primaryTpl = snapshot.templates.find((t) => t.id === templateId);
   const effectiveRuleCount = useMemo(() => {

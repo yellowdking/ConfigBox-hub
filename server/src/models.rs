@@ -462,6 +462,8 @@ pub struct WorkspaceSnapshot {
     pub compiled_yaml: String,
     pub compiled_node_counts: HashMap<String, usize>,
     pub settings: HubSettings,
+    pub sub_enabled: bool,
+    pub sub_token: String,
     pub sub_server_running: bool,
     pub sub_port: u16,
     pub data_dir: String,

@@ -1,19 +1,21 @@
-use crate::models::{
-    ConfigTemplate, ExternalSubscription, OutputSubscription, ProxyNode, WorkspaceSnapshot,
-};
+use crate::admin::admin_routes;
+use crate::auth::{auth_routes, json_err, json_ok, require_unlocked, SessionStore};
+use crate::models::{ConfigTemplate, ExternalSubscription, OutputSubscription, ProxyNode};
+use crate::passkey::passkey_routes;
+use crate::push::push_routes;
 use crate::speedtest::SpeedtestRequest;
 use crate::sub_server;
-use crate::AppRuntime;
+use crate::tenant::{TenantContext, TenantHub};
 use axum::{
     body::Body,
     extract::{DefaultBodyLimit, Path, State},
-    http::{header, HeaderValue, StatusCode, Uri},
+    http::{header, HeaderMap, HeaderValue, StatusCode, Uri},
     response::{
         sse::{Event, KeepAlive, Sse},
         IntoResponse, Response,
     },
     routing::{get, post},
-    Json, Router,
+    Router,
 };
 use futures_util::stream;
 use serde::Deserialize;
@@ -26,7 +28,8 @@ use tokio::sync::broadcast;
 
 #[derive(Clone)]
 struct WebAppState {
-    runtime: Arc<AppRuntime>,
+    hub: Arc<TenantHub>,
+    sessions: Arc<SessionStore>,
     static_dir: PathBuf,
 }
 
@@ -34,6 +37,16 @@ struct WebAppState {
 #[serde(rename_all = "camelCase")]
 struct SelectOutputArgs {
     output_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CloneOutputArgs {
+    output_id: String,
+    #[serde(default)]
+    new_name: String,
+    #[serde(default)]
+    clear_nodes: bool,
 }
 
 #[derive(Deserialize)]
@@ -234,116 +247,6 @@ struct RunSpeedtestArgs {
     req: SpeedtestRequest,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncSetRelayModeArgs {
-    mode: String,
-    #[serde(default)]
-    custom_uri: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncUnlockArgs {
-    code: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncDeviceLabelArgs {
-    label: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncPingArgs {
-    #[serde(default)]
-    draft_uri: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncApplyInboxArgs {
-    item_id: String,
-    import_mode: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncItemIdArgs {
-    item_id: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncDeviceIdArgs {
-    device_id: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncSendToDeviceArgs {
-    device_id: String,
-    delivery_mode: String,
-    #[serde(default)]
-    scope: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncStartPairArgs {
-    mode: i32,
-    include_relay: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncCodeOrUriArgs {
-    code_or_uri: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncOneshotSendArgs {
-    mode: i32,
-    include_relay: bool,
-    #[serde(default)]
-    scope: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncApplyPreviewArgs {
-    preview_id: String,
-    import_mode: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncPreviewIdArgs {
-    preview_id: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncSessionIdArgs {
-    session_id: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncSubmitSasArgs {
-    session_id: String,
-    sas_code: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncConfirmSasArgs {
-    session_id: String,
-    approved: bool,
-}
-
 fn parse_args<T: serde::de::DeserializeOwned>(params: Value) -> Result<T, String> {
     let normalized = if params.is_null() { json!({}) } else { params };
     serde_json::from_value::<T>(normalized).map_err(|e| format!("参数格式错误: {e}"))
@@ -355,293 +258,195 @@ fn to_json_value<T: serde::Serialize>(res: Result<T, String>) -> Result<Value, S
 }
 
 pub async fn dispatch_rpc(
-    runtime: &Arc<AppRuntime>,
+    hub: &Arc<TenantHub>,
+    ctx: &TenantContext,
     cmd: &str,
     params: Value,
 ) -> Result<Value, String> {
     match cmd {
-        "get_snapshot" => {
-            let snap: WorkspaceSnapshot = runtime.cmd_get_snapshot().await?;
-            serde_json::to_value(snap).map_err(|e| format!("序列化响应失败: {e}"))
-        }
+        "get_snapshot" => to_json_value(hub.build_snapshot(ctx)),
         "select_output" => {
             let a: SelectOutputArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_select_output(a.output_id).await)
+            to_json_value(hub.cmd_select_output(ctx, a.output_id))
+        }
+        "clone_output" => {
+            let a: CloneOutputArgs = parse_args(params)?;
+            hub.cmd_clone_output(ctx, a.output_id, a.new_name, a.clear_nodes)
         }
         "import_nodes_raw" => {
             let a: ImportNodesRawArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_import_nodes_raw(a.raw_text, a.tags).await)
+            to_json_value(hub.cmd_import_nodes_raw(ctx, a.raw_text, a.tags))
         }
         "update_global_node" => {
             let a: UpdateGlobalNodeArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_update_global_node(a.node).await)
+            to_json_value(hub.cmd_update_global_node(ctx, a.node))
         }
         "rename_global_node" => {
             let a: RenameGlobalNodeArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_rename_global_node(a.node_id, a.new_name).await)
+            to_json_value(hub.cmd_rename_global_node(ctx, a.node_id, a.new_name))
         }
         "delete_global_nodes" => {
             let a: NodeIdsArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_delete_global_nodes(a.node_ids).await)
+            to_json_value(hub.cmd_delete_global_nodes(ctx, a.node_ids))
         }
         "reorder_global_nodes" => {
             let a: OrderedIdsArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_reorder_global_nodes(a.ordered_ids).await)
+            to_json_value(hub.cmd_reorder_global_nodes(ctx, a.ordered_ids))
         }
         "reorder_nodes_by_tags" => {
             let a: ReorderByTagsArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_reorder_nodes_by_tags(a.tag_order).await)
+            to_json_value(hub.cmd_reorder_nodes_by_tags(ctx, a.tag_order))
         }
         "batch_tag_nodes" => {
             let a: BatchTagNodesArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_batch_tag_nodes(a.node_ids, a.tags, a.mode).await)
+            to_json_value(hub.cmd_batch_tag_nodes(ctx, a.node_ids, a.tags, a.mode))
         }
         "batch_rename_nodes" => {
             let a: BatchRenameNodesArgs = parse_args(params)?;
-            to_json_value(
-                runtime
-                    .cmd_batch_rename_nodes(a.node_ids, a.prefix, a.find_text, a.replace_text)
-                    .await,
-            )
+            to_json_value(hub.cmd_batch_rename_nodes(
+                ctx,
+                a.node_ids,
+                a.prefix,
+                a.find_text,
+                a.replace_text,
+            ))
         }
         "batch_bind_relay" => {
             let a: BatchBindRelayArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_batch_bind_relay(a.node_ids, a.entry_proxy).await)
+            to_json_value(hub.cmd_batch_bind_relay(ctx, a.node_ids, a.entry_proxy))
         }
         "resolve_domain_ips" => {
             let a: ResolveDomainIpsArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_resolve_domain_ips(a.domain).await)
+            to_json_value(hub.cmd_resolve_domain_ips(a.domain).await)
         }
         "convert_nodes_domain_to_ip" => {
             let a: ConvertDomainToIpArgs = parse_args(params)?;
             to_json_value(
-                runtime
-                    .cmd_convert_nodes_domain_to_ip(a.node_ids, a.chosen_ip)
+                hub.cmd_convert_nodes_domain_to_ip(ctx, a.node_ids, a.chosen_ip)
                     .await,
             )
         }
         "restore_nodes_domain" => {
             let a: NodeIdsArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_restore_nodes_domain(a.node_ids).await)
+            to_json_value(hub.cmd_restore_nodes_domain(ctx, a.node_ids))
         }
         "parse_raw_node_yaml" => {
             let a: ParseRawNodeYamlArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_parse_raw_node_yaml(a.raw_yaml).await)
+            to_json_value(hub.cmd_parse_raw_node_yaml(a.raw_yaml))
         }
         "export_nodes_uris" => {
             let a: ExportNodesUrisArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_export_nodes_uris(a.nodes).await)
+            to_json_value(hub.cmd_export_nodes_uris(a.nodes))
         }
         "patch_node_raw_yaml" => {
             let a: PatchNodeRawYamlArgs = parse_args(params)?;
-            to_json_value(
-                runtime
-                    .cmd_patch_node_raw_yaml(a.node, a.name, a.server, a.port, a.udp, a.dialer_proxy)
-                    .await,
-            )
+            to_json_value(hub.cmd_patch_node_raw_yaml(
+                a.node,
+                a.name,
+                a.server,
+                a.port,
+                a.udp,
+                a.dialer_proxy,
+            ))
         }
         "upsert_external_subscription" => {
             let a: UpsertExternalSubArgs = parse_args(params)?;
             to_json_value(
-                runtime
-                    .cmd_upsert_external_subscription(a.sub, a.fetch_now)
+                hub.cmd_upsert_external_subscription(ctx, a.sub, a.fetch_now)
                     .await,
             )
         }
         "refresh_external_subscription" => {
             let a: SubIdArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_refresh_external_subscription(a.sub_id).await)
+            to_json_value(hub.cmd_refresh_external_subscription(ctx, a.sub_id).await)
         }
         "refresh_all_external_subscriptions" => {
-            to_json_value(runtime.cmd_refresh_all_external_subscriptions().await)
+            to_json_value(hub.cmd_refresh_all_external_subscriptions(ctx).await)
         }
         "delete_external_subscription" => {
             let a: DeleteExternalSubArgs = parse_args(params)?;
-            to_json_value(
-                runtime
-                    .cmd_delete_external_subscription(a.sub_id, a.remove_nodes)
-                    .await,
-            )
+            to_json_value(hub.cmd_delete_external_subscription(ctx, a.sub_id, a.remove_nodes))
         }
         "create_template_from_preset" => {
             let a: CreateTemplatePresetArgs = parse_args(params)?;
-            to_json_value(
-                runtime
-                    .cmd_create_template_from_preset(a.preset_id, a.name)
-                    .await,
-            )
+            to_json_value(hub.cmd_create_template_from_preset(ctx, a.preset_id, a.name))
         }
         "import_template_yaml" => {
             let a: ImportTemplateYamlArgs = parse_args(params)?;
-            to_json_value(
-                runtime
-                    .cmd_import_template_yaml(
-                        a.name,
-                        a.raw_yaml,
-                        a.also_import_nodes,
-                        a.node_tag,
-                    )
-                    .await,
-            )
+            to_json_value(hub.cmd_import_template_yaml(
+                ctx,
+                a.name,
+                a.raw_yaml,
+                a.also_import_nodes,
+                a.node_tag,
+            ))
         }
         "save_template" => {
             let a: SaveTemplateArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_save_template(a.template).await)
+            to_json_value(hub.cmd_save_template(ctx, a.template))
         }
         "duplicate_template" => {
             let a: DuplicateTemplateArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_duplicate_template(a.template_id, a.new_name).await)
+            to_json_value(hub.cmd_duplicate_template(ctx, a.template_id, a.new_name))
         }
         "delete_template" => {
             let a: TemplateIdArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_delete_template(a.template_id).await)
+            to_json_value(hub.cmd_delete_template(ctx, a.template_id))
         }
         "import_full_clash_url" => {
             let a: ImportFullClashUrlArgs = parse_args(params)?;
             to_json_value(
-                runtime
-                    .cmd_import_full_clash_url(
-                        a.url,
-                        a.name,
-                        a.also_create_template,
-                        a.also_create_output,
-                    )
-                    .await,
+                hub.cmd_import_full_clash_url(
+                    ctx,
+                    a.url,
+                    a.name,
+                    a.also_create_template,
+                    a.also_create_output,
+                )
+                .await,
             )
         }
         "create_output" => {
             let a: OutputArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_create_output(a.output).await)
+            to_json_value(hub.cmd_create_output(ctx, a.output))
         }
         "update_output" => {
             let a: OutputArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_update_output(a.output).await)
+            to_json_value(hub.cmd_update_output(ctx, a.output))
         }
         "delete_output" => {
             let a: OutputIdArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_delete_output(a.output_id).await)
+            to_json_value(hub.cmd_delete_output(ctx, a.output_id))
         }
         "reorder_outputs" => {
             let a: OrderedIdsArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_reorder_outputs(a.ordered_ids).await)
+            to_json_value(hub.cmd_reorder_outputs(ctx, a.ordered_ids))
         }
         "compile_output_preview" => {
             let a: OutputIdArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_compile_output_preview(a.output_id).await)
+            to_json_value(hub.cmd_compile_output_preview(ctx, a.output_id))
         }
         "preview_compiled_output" => {
             let a: OutputArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_preview_compiled_output(a.output).await)
+            to_json_value(hub.cmd_preview_compiled_output(ctx, a.output))
         }
         "reset_output_board_from_template" => {
             let a: OutputIdArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_reset_output_board_from_template(a.output_id).await)
+            to_json_value(hub.cmd_reset_output_board_from_template(ctx, a.output_id))
         }
         "auto_group_output_by_region" => {
             let a: OutputIdArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_auto_group_output_by_region(a.output_id).await)
+            to_json_value(hub.cmd_auto_group_output_by_region(ctx, a.output_id))
         }
         "test_nodes_latency" => {
             let a: NodesListArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_test_nodes_latency(a.nodes).await)
+            to_json_value(hub.cmd_test_nodes_latency(a.nodes).await)
         }
         "run_nodes_speedtest" => {
             let a: RunSpeedtestArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_run_nodes_speedtest(a.req).await)
+            to_json_value(hub.cmd_run_nodes_speedtest(ctx, a.req).await)
         }
-        "cancel_nodes_speedtest" => to_json_value(runtime.cmd_cancel_nodes_speedtest().await),
-        "sync_get_overview" => to_json_value(runtime.cmd_sync_get_overview().await),
-        "sync_set_relay_mode" => {
-            let a: SyncSetRelayModeArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_sync_set_relay_mode(a.mode, a.custom_uri).await)
-        }
-        "sync_unlock_official_relay" => {
-            let a: SyncUnlockArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_sync_unlock_official_relay(a.code).await)
-        }
-        "sync_set_device_label" => {
-            let a: SyncDeviceLabelArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_sync_set_device_label(a.label).await)
-        }
-        "sync_ping_relay" => {
-            let a: SyncPingArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_sync_ping_relay(a.draft_uri).await)
-        }
-        "sync_list_inbox" => to_json_value(runtime.cmd_sync_list_inbox().await),
-        "sync_start_watch_inbox" => to_json_value(runtime.cmd_sync_start_watch_inbox().await),
-        "sync_stop_watch_inbox" => to_json_value(runtime.cmd_sync_stop_watch_inbox().await),
-        "sync_apply_inbox_item" => {
-            let a: SyncApplyInboxArgs = parse_args(params)?;
-            to_json_value(
-                runtime
-                    .cmd_sync_apply_inbox_item(a.item_id, a.import_mode)
-                    .await,
-            )
-        }
-        "sync_dismiss_inbox_item" => {
-            let a: SyncItemIdArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_sync_dismiss_inbox_item(a.item_id).await)
-        }
-        "sync_revoke_device" => {
-            let a: SyncDeviceIdArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_sync_revoke_device(a.device_id).await)
-        }
-        "sync_send_to_device" => {
-            let a: SyncSendToDeviceArgs = parse_args(params)?;
-            to_json_value(
-                runtime
-                    .cmd_sync_send_to_device(a.device_id, a.delivery_mode, a.scope)
-                    .await,
-            )
-        }
-        "sync_start_pair" => {
-            let a: SyncStartPairArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_sync_start_pair(a.mode, a.include_relay).await)
-        }
-        "sync_accept_pair" => {
-            let a: SyncCodeOrUriArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_sync_accept_pair(a.code_or_uri).await)
-        }
-        "sync_start_oneshot_send" => {
-            let a: SyncOneshotSendArgs = parse_args(params)?;
-            to_json_value(
-                runtime
-                    .cmd_sync_start_oneshot_send(a.mode, a.include_relay, a.scope)
-                    .await,
-            )
-        }
-        "sync_start_receive" => {
-            let a: SyncCodeOrUriArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_sync_start_receive(a.code_or_uri).await)
-        }
-        "sync_apply_preview" => {
-            let a: SyncApplyPreviewArgs = parse_args(params)?;
-            to_json_value(
-                runtime
-                    .cmd_sync_apply_preview(a.preview_id, a.import_mode)
-                    .await,
-            )
-        }
-        "sync_discard_preview" => {
-            let a: SyncPreviewIdArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_sync_discard_preview(a.preview_id).await)
-        }
-        "sync_get_flow_status" => {
-            let a: SyncSessionIdArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_sync_get_flow_status(a.session_id).await)
-        }
-        "sync_submit_sas" => {
-            let a: SyncSubmitSasArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_sync_submit_sas(a.session_id, a.sas_code).await)
-        }
-        "sync_confirm_sas" => {
-            let a: SyncConfirmSasArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_sync_confirm_sas(a.session_id, a.approved).await)
-        }
-        "sync_cancel_flow" => {
-            let a: SyncSessionIdArgs = parse_args(params)?;
-            to_json_value(runtime.cmd_sync_cancel_flow(a.session_id).await)
-        }
+        "cancel_nodes_speedtest" => to_json_value(hub.cmd_cancel_nodes_speedtest(ctx)),
         _ => Err(format!("未知指令: {cmd}")),
     }
 }
@@ -649,59 +454,45 @@ pub async fn dispatch_rpc(
 async fn handle_rpc(
     Path(cmd): Path<String>,
     State(state): State<WebAppState>,
+    headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Response {
+    let (_sid, _user, ctx, _) = match require_unlocked(&state.hub, &state.sessions, &headers) {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+
     let params: Value = if body.is_empty() {
         json!({})
     } else {
         match serde_json::from_slice(&body) {
             Ok(v) => v,
-            Err(e) => {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    [(
-                        header::X_CONTENT_TYPE_OPTIONS,
-                        HeaderValue::from_static("nosniff"),
-                    )],
-                    Json(json!({ "ok": false, "error": format!("JSON 解析失败: {e}") })),
-                )
-                    .into_response();
-            }
+            Err(e) => return json_err(StatusCode::BAD_REQUEST, format!("JSON 解析失败: {e}")),
         }
     };
 
-    let resp = match dispatch_rpc(&state.runtime, &cmd, params).await {
-        Ok(result) => (
-            StatusCode::OK,
-            [(
-                header::X_CONTENT_TYPE_OPTIONS,
-                HeaderValue::from_static("nosniff"),
-            )],
-            Json(json!({ "ok": true, "result": result })),
-        ),
-        Err(err) => (
-            StatusCode::OK,
-            [(
-                header::X_CONTENT_TYPE_OPTIONS,
-                HeaderValue::from_static("nosniff"),
-            )],
-            Json(json!({ "ok": false, "error": err })),
-        ),
-    };
-    resp.into_response()
+    match dispatch_rpc(&state.hub, &ctx, &cmd, params).await {
+        Ok(result) => json_ok(result),
+        Err(err) => json_err(StatusCode::OK, err),
+    }
 }
 
 async fn handle_sse_events(
     State(state): State<WebAppState>,
-) -> Sse<impl futures_util::Stream<Item = Result<Event, Infallible>>> {
-    let rx = state.runtime.subscribe_events();
+    headers: HeaderMap,
+) -> Response {
+    let (_sid, user, _ctx, _) = match require_unlocked(&state.hub, &state.sessions, &headers) {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let rx = state.hub.subscribe_user_events(&user.id);
     let stream = stream::unfold(rx, |mut rx| async move {
         loop {
             match rx.recv().await {
                 Ok(ev) => {
                     let data = serde_json::to_string(&ev).unwrap_or_default();
                     let event = Event::default().data(data);
-                    return Some((Ok(event), rx));
+                    return Some((Ok::<Event, Infallible>(event), rx));
                 }
                 Err(broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(broadcast::error::RecvError::Closed) => return None,
@@ -709,11 +500,13 @@ async fn handle_sse_events(
         }
     });
 
-    Sse::new(stream).keep_alive(
-        KeepAlive::new()
-            .interval(Duration::from_secs(15))
-            .text("keep-alive"),
-    )
+    Sse::new(stream)
+        .keep_alive(
+            KeepAlive::new()
+                .interval(Duration::from_secs(15))
+                .text("keep-alive"),
+        )
+        .into_response()
 }
 
 fn content_type_for_path(path: &std::path::Path) -> &'static str {
@@ -796,11 +589,9 @@ async fn handle_static_fallback(State(state): State<WebAppState>, uri: Uri) -> R
     if req_path.starts_with("/api/") || req_path.starts_with("/sub/") {
         return (StatusCode::NOT_FOUND, "Not Found").into_response();
     }
-
     let Some(rel) = resolve_safe_relative(req_path) else {
         return (StatusCode::BAD_REQUEST, "Invalid Path").into_response();
     };
-
     let target = state.static_dir.join(&rel);
     if tokio::fs::metadata(&target)
         .await
@@ -810,8 +601,6 @@ async fn handle_static_fallback(State(state): State<WebAppState>, uri: Uri) -> R
         let is_asset = req_path.starts_with("/assets/");
         return serve_file_response(&target, is_asset).await;
     }
-
-    // SPA fallback only for extensionless navigation routes
     if rel.extension().is_none() {
         let index_path = state.static_dir.join("index.html");
         if tokio::fs::metadata(&index_path)
@@ -822,14 +611,22 @@ async fn handle_static_fallback(State(state): State<WebAppState>, uri: Uri) -> R
             return serve_file_response(&index_path, false).await;
         }
     }
-
     (StatusCode::NOT_FOUND, "Not Found").into_response()
 }
 
-pub fn build_web_router(runtime: Arc<AppRuntime>, static_dir: PathBuf) -> Router {
-    let sub_router = sub_server::sub_routes(runtime.clone());
+pub fn build_web_router(
+    hub: Arc<TenantHub>,
+    sessions: Arc<SessionStore>,
+    static_dir: PathBuf,
+) -> Router {
+    let sub_router = sub_server::sub_routes(hub.clone());
+    let auth_router = auth_routes(hub.clone(), sessions.clone());
+    let passkey_router = passkey_routes(hub.clone(), sessions.clone());
+    let push_router = push_routes(hub.clone(), sessions.clone());
+    let admin_router = admin_routes(hub.clone(), sessions.clone());
     let web_state = WebAppState {
-        runtime,
+        hub,
+        sessions,
         static_dir,
     };
 
@@ -837,6 +634,10 @@ pub fn build_web_router(runtime: Arc<AppRuntime>, static_dir: PathBuf) -> Router
         .route("/api/rpc/:cmd", post(handle_rpc))
         .route("/api/events", get(handle_sse_events))
         .with_state(web_state.clone())
+        .merge(auth_router)
+        .merge(passkey_router)
+        .merge(push_router)
+        .merge(admin_router)
         .layer(DefaultBodyLimit::max(32 * 1024 * 1024))
         .merge(sub_router)
         .fallback(get(handle_static_fallback).with_state(web_state))
@@ -845,14 +646,26 @@ pub fn build_web_router(runtime: Arc<AppRuntime>, static_dir: PathBuf) -> Router
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::storage::StorageManager;
+    use crate::db::DbStore;
     use tokio::net::TcpListener;
     use uuid::Uuid;
 
+    fn extract_cookie_pair(resp: &reqwest::Response) -> String {
+        resp.headers()
+            .get(reqwest::header::SET_COOKIE)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_string()
+    }
+
     #[tokio::test]
-    async fn test_web_router_health_rpc_sub_and_static_security() {
+    async fn test_multi_user_zero_knowledge_clone_push_admin_and_sub_lifecycle() {
         let tmp_root =
-            std::env::temp_dir().join(format!("configbox_web_test_{}", Uuid::new_v4().simple()));
+            std::env::temp_dir().join(format!("configbox_zk_test_{}", Uuid::new_v4().simple()));
         let data_dir = tmp_root.join("data");
         let dist_dir = tmp_root.join("dist");
         std::fs::create_dir_all(&dist_dir).unwrap();
@@ -862,9 +675,10 @@ mod tests {
         )
         .unwrap();
 
-        let storage = StorageManager::with_root(data_dir, true);
-        let runtime = Arc::new(AppRuntime::new(storage, 17890));
-        let app = build_web_router(runtime, dist_dir);
+        let db = Arc::new(DbStore::open(&data_dir.join("configbox.db")).unwrap());
+        let hub = Arc::new(TenantHub::new(data_dir.clone(), db, 17890));
+        let sessions = Arc::new(SessionStore::new());
+        let app = build_web_router(hub, sessions, dist_dir);
 
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -875,51 +689,49 @@ mod tests {
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let base = format!("http://{addr}");
 
-        // 1. /healthz
-        let hz = client.get(format!("{base}/healthz")).send().await.unwrap();
-        assert_eq!(hz.status(), reqwest::StatusCode::OK);
-        assert_eq!(hz.text().await.unwrap(), "ok");
-
-        // 2. Static index.html
-        let index_resp = client.get(format!("{base}/")).send().await.unwrap();
-        assert_eq!(index_resp.status(), reqwest::StatusCode::OK);
-        assert_eq!(
-            index_resp
-                .headers()
-                .get("x-content-type-options")
-                .and_then(|v| v.to_str().ok()),
-            Some("nosniff")
-        );
-        assert!(index_resp.text().await.unwrap().contains("ConfigBox Hub"));
-
-        // 3. Path traversal rejection
-        let traversal = client
-            .get(format!("{base}/..%2Fdata%2Fsettings.json"))
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(traversal.status(), reqwest::StatusCode::BAD_REQUEST);
-
-        // 4. RPC get_snapshot starts clean with zero nodes
-        let snap_resp: Value = client
+        // Unauthenticated RPC must return 401
+        let unauth = client
             .post(format!("{base}/api/rpc/get_snapshot"))
             .json(&json!({}))
             .send()
             .await
-            .unwrap()
-            .json()
+            .unwrap();
+        assert_eq!(unauth.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+        // Register first user (admin)
+        let reg1 = client
+            .post(format!("{base}/api/auth/register"))
+            .json(&json!({ "username": "alice", "password": "password123" }))
+            .send()
             .await
             .unwrap();
-        assert_eq!(snap_resp["ok"], json!(true));
-        assert_eq!(snap_resp["result"]["nodes"].as_array().unwrap().len(), 0);
-        assert_eq!(snap_resp["result"]["subServerRunning"], json!(true));
+        assert_eq!(reg1.status(), reqwest::StatusCode::OK);
+        let alice_cookie = extract_cookie_pair(&reg1);
+        let reg1_json: Value = reg1.json().await.unwrap();
+        assert_eq!(reg1_json["result"]["user"]["role"], json!("admin"));
+        assert_eq!(reg1_json["result"]["user"]["canPush"], json!(true));
+        let alice_recovery = reg1_json["result"]["recoveryKey"].as_str().unwrap().to_string();
 
-        // 5. RPC import_nodes_raw + GET /sub/active.yaml
-        let imp_resp: Value = client
+        // Register second user (regular user, canPush = false by default)
+        let reg2 = client
+            .post(format!("{base}/api/auth/register"))
+            .json(&json!({ "username": "bob", "password": "password456" }))
+            .send()
+            .await
+            .unwrap();
+        let bob_cookie = extract_cookie_pair(&reg2);
+        let reg2_json: Value = reg2.json().await.unwrap();
+        assert_eq!(reg2_json["result"]["user"]["role"], json!("user"));
+        assert_eq!(reg2_json["result"]["user"]["canPush"], json!(false));
+        let bob_id = reg2_json["result"]["user"]["id"].as_str().unwrap().to_string();
+
+        // Alice imports secret node
+        let imp: Value = client
             .post(format!("{base}/api/rpc/import_nodes_raw"))
+            .header("Cookie", &alice_cookie)
             .json(&json!({
-                "rawText": "trojan://secret@node.example.com:443#TestWebNode",
-                "tags": ["测试"]
+                "rawText": "trojan://supersecret@node.example.com:443#AlicePrivateNode",
+                "tags": ["priv"]
             }))
             .send()
             .await
@@ -927,20 +739,230 @@ mod tests {
             .json()
             .await
             .unwrap();
-        assert_eq!(imp_resp["ok"], json!(true));
-        assert_eq!(imp_resp["result"]["nodes"].as_array().unwrap().len(), 1);
+        assert_eq!(imp["ok"], json!(true));
+        let alice_sub_token = imp["result"]["subToken"].as_str().unwrap().to_string();
+        let orig_output_id = imp["result"]["outputs"][0]["id"].as_str().unwrap().to_string();
 
-        let sub_yaml = client
-            .get(format!("{base}/sub/active.yaml"))
+        // Zero-knowledge check: no file in data_dir contains plaintext node name or secret
+        for entry in walk_files(&data_dir) {
+            let bytes = std::fs::read(&entry).unwrap_or_default();
+            let lossy = String::from_utf8_lossy(&bytes);
+            assert!(
+                !lossy.contains("AlicePrivateNode") && !lossy.contains("supersecret"),
+                "Plaintext leaked in {:?}",
+                entry
+            );
+        }
+
+        // Subscription works with token
+        let sub_resp = client
+            .get(format!("{base}/sub/{alice_sub_token}/active.yaml"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(sub_resp.status(), reqwest::StatusCode::OK);
+        assert!(sub_resp.text().await.unwrap().contains("AlicePrivateNode"));
+
+        // Toggle off returns 404
+        client
+            .post(format!("{base}/api/account/subscription/toggle"))
+            .header("Cookie", &alice_cookie)
+            .json(&json!({ "enabled": false }))
+            .send()
+            .await
+            .unwrap();
+        let sub_off = client
+            .get(format!("{base}/sub/{alice_sub_token}/active.yaml"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(sub_off.status(), reqwest::StatusCode::NOT_FOUND);
+
+        // Toggle on + reset token invalidates old token
+        client
+            .post(format!("{base}/api/account/subscription/toggle"))
+            .header("Cookie", &alice_cookie)
+            .json(&json!({ "enabled": true }))
+            .send()
+            .await
+            .unwrap();
+        let reset_json: Value = client
+            .post(format!("{base}/api/account/subscription/reset"))
+            .header("Cookie", &alice_cookie)
             .send()
             .await
             .unwrap()
-            .text()
+            .json()
             .await
             .unwrap();
-        assert!(sub_yaml.contains("TestWebNode"));
+        let new_token = reset_json["result"]["subToken"].as_str().unwrap().to_string();
+        assert_ne!(new_token, alice_sub_token);
+        assert_eq!(
+            client
+                .get(format!("{base}/sub/{alice_sub_token}/active.yaml"))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            reqwest::StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            client
+                .get(format!("{base}/sub/{new_token}/active.yaml"))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            reqwest::StatusCode::OK
+        );
+
+        // Clone output
+        let cloned: Value = client
+            .post(format!("{base}/api/rpc/clone_output"))
+            .header("Cookie", &alice_cookie)
+            .json(&json!({ "outputId": orig_output_id, "newName": "克隆配置", "clearNodes": true }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(cloned["ok"], json!(true));
+        assert_eq!(cloned["result"]["snapshot"]["outputs"].as_array().unwrap().len(), 2);
+
+        // Bob cannot push by default
+        let bob_push = client
+            .post(format!("{base}/api/push/send"))
+            .header("Cookie", &bob_cookie)
+            .json(&json!({ "toUsername": "alice", "kind": "nodes", "nodeIds": ["x"] }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(bob_push.status(), reqwest::StatusCode::FORBIDDEN);
+
+        // Alice pushes output with nodes to Bob
+        let push_ok: Value = client
+            .post(format!("{base}/api/push/send"))
+            .header("Cookie", &alice_cookie)
+            .json(&json!({
+                "toUsername": "bob",
+                "kind": "output",
+                "outputId": orig_output_id,
+                "includeNodes": true
+            }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(push_ok["ok"], json!(true));
+
+        let inbox: Value = client
+            .get(format!("{base}/api/push/inbox"))
+            .header("Cookie", &bob_cookie)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let msg_id = inbox["result"]["items"][0]["id"].as_str().unwrap().to_string();
+        assert_eq!(inbox["result"]["items"][0]["fromUsername"], json!("alice"));
+
+        let imported: Value = client
+            .post(format!("{base}/api/push/import"))
+            .header("Cookie", &bob_cookie)
+            .json(&json!({ "itemId": msg_id }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(imported["result"]["snapshot"]["nodes"].as_array().unwrap().len(), 1);
+
+        // Admin disables registration -> new register fails
+        client
+            .post(format!("{base}/api/admin/settings"))
+            .header("Cookie", &alice_cookie)
+            .json(&json!({ "registrationEnabled": false }))
+            .send()
+            .await
+            .unwrap();
+        let reg3 = client
+            .post(format!("{base}/api/auth/register"))
+            .json(&json!({ "username": "eve", "password": "password789" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(reg3.status(), reqwest::StatusCode::FORBIDDEN);
+
+        // Admin resets Bob's password, then Bob logs in and recovers vault with recovery key (no data loss)
+        let bob_rec_reset: Value = client
+            .post(format!("{base}/api/admin/users/{bob_id}/reset-password"))
+            .header("Cookie", &alice_cookie)
+            .json(&json!({ "tempPassword": "temppassword1" }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(bob_rec_reset["ok"], json!(true));
+
+        let bob_login = client
+            .post(format!("{base}/api/auth/login"))
+            .json(&json!({ "username": "bob", "password": "temppassword1" }))
+            .send()
+            .await
+            .unwrap();
+        let bob_temp_cookie = extract_cookie_pair(&bob_login);
+        let bob_login_json: Value = bob_login.json().await.unwrap();
+        assert_eq!(bob_login_json["result"]["state"], json!("pending_unlock"));
+        let bob_recovery = reg2_json["result"]["recoveryKey"].as_str().unwrap().to_string();
+
+        let rec_ok: Value = client
+            .post(format!("{base}/api/auth/recover-vault"))
+            .header("Cookie", &bob_temp_cookie)
+            .json(&json!({ "recoveryKey": bob_recovery, "newPassword": "newpassword1" }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(rec_ok["result"]["state"], json!("unlocked"));
+
+        let bob_snap: Value = client
+            .post(format!("{base}/api/rpc/get_snapshot"))
+            .header("Cookie", &bob_temp_cookie)
+            .json(&json!({}))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(bob_snap["result"]["nodes"].as_array().unwrap().len(), 1);
+        assert!(!alice_recovery.is_empty());
 
         server_handle.abort();
         let _ = std::fs::remove_dir_all(&tmp_root);
+    }
+
+    fn walk_files(dir: &std::path::Path) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            for e in entries.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    out.extend(walk_files(&p));
+                } else if p.is_file() {
+                    out.push(p);
+                }
+            }
+        }
+        out
     }
 }

@@ -2,12 +2,14 @@ import React, { useMemo, useState } from 'react';
 import {
   Check,
   Copy,
+  CopyPlus,
   Download,
   ExternalLink,
   FileCode2,
   Layers,
   Plus,
   QrCode,
+  RefreshCw,
   Trash2,
 } from 'lucide-react';
 import type {
@@ -17,6 +19,7 @@ import type {
 } from '../../types';
 import { getSubscriptionOrigin } from '../../platform';
 import { copyToClipboard } from '../../utils/clipboard';
+import { CloneOutputModal } from './CloneOutputModal';
 import { ConfigWorkbenchModal } from './ConfigWorkbenchModal';
 import {
   ImportClashModal,
@@ -31,6 +34,13 @@ export interface OutputsViewProps {
   onCreateOutput: (output: OutputSubscription) => Promise<boolean>;
   onUpdateOutput: (output: OutputSubscription) => Promise<boolean>;
   onDeleteOutput: (outputId: string) => Promise<boolean>;
+  onCloneOutput: (
+    outputId: string,
+    newName: string,
+    clearNodes: boolean,
+  ) => Promise<OutputSubscription | null>;
+  onToggleSub: (enabled: boolean) => Promise<void>;
+  onResetSubToken: () => Promise<void>;
   onImportFullClashUrl: (
     url: string,
     name: string | undefined,
@@ -54,6 +64,9 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
   onCreateOutput,
   onUpdateOutput,
   onDeleteOutput,
+  onCloneOutput,
+  onToggleSub,
+  onResetSubToken,
   onImportFullClashUrl,
   onImportTemplateYaml,
   onOpenClashImport,
@@ -64,6 +77,8 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [importOpen, setImportOpen] = useState(false);
+  const [cloneSource, setCloneSource] = useState<OutputSubscription | null>(null);
+  const [confirmResetToken, setConfirmResetToken] = useState(false);
   const [workbenchState, setWorkbenchState] = useState<{
     output: OutputSubscription | null;
     step: 0 | 1 | 2 | 3;
@@ -80,11 +95,15 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
   );
 
   const subOrigin = getSubscriptionOrigin(effectivePort);
-  const activeUrl = `${subOrigin}/sub/active.yaml`;
+  const subToken = snapshot.subToken || '';
+  const activeUrl = subToken
+    ? `${subOrigin}/sub/${encodeURIComponent(subToken)}/active.yaml`
+    : '';
 
   const buildOutputUrl = (out: OutputSubscription): string => {
+    if (!subToken) return '';
     const key = (out.alias || out.id).trim();
-    return `${subOrigin}/sub/${encodeURIComponent(key)}.yaml`;
+    return `${subOrigin}/sub/${encodeURIComponent(subToken)}/${encodeURIComponent(key)}.yaml`;
   };
 
   const handleCopyUrl = async (url: string, key: string) => {
@@ -132,37 +151,83 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
       {/* Top Subscription Service Bar */}
       <div className="cb-card px-3 py-3 md:px-4 flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-2.5 md:gap-3">
         <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-          <span className="h-8 px-2.5 md:px-3 rounded-lg border cb-badge-emerald text-[12px] md:text-[12.5px] font-medium inline-flex items-center gap-1.5 shrink-0">
-            <span className="w-2 h-2 rounded-full bg-[#136643]" />
-            <span>运行中</span>
-          </span>
-
-          <div className="cb-panel h-8 px-2.5 inline-flex items-center gap-2 min-w-0 flex-1 md:flex-initial md:max-w-[340px]">
-            <span className="font-mono text-[12px] text-[#4C6366] truncate select-all min-w-0 flex-1">
-              {activeUrl}
-            </span>
-            <button
-              type="button"
-              onClick={() => void handleCopyUrl(activeUrl, 'active')}
-              title="复制当前激活订阅链接"
-              className="h-7 w-7 -mr-1 rounded inline-flex items-center justify-center text-[#4C6366] hover:text-[#0F766E] shrink-0"
-            >
-              {copiedKey === 'active' ? (
-                <Check className="w-3.5 h-3.5 text-[#136643]" />
-              ) : (
-                <Copy className="w-3.5 h-3.5" />
-              )}
-            </button>
-          </div>
-
           <button
             type="button"
-            onClick={() => void handleClashImportForUrl(activeUrl)}
-            className="hidden md:inline-flex h-8 px-3 cb-btn-secondary text-[12.5px] font-medium items-center gap-1 shrink-0"
+            onClick={() => void onToggleSub(!snapshot.subEnabled)}
+            className={`h-8 px-2.5 md:px-3 rounded-lg border text-[12px] md:text-[12.5px] font-medium inline-flex items-center gap-1.5 shrink-0 ${
+              snapshot.subEnabled ? 'cb-badge-emerald' : 'cb-btn-secondary text-[#6F8588]'
+            }`}
           >
-            <ExternalLink className="w-3.5 h-3.5 text-[#0F766E]" />
-            <span>导入 Clash</span>
+            <span
+              className={`w-2 h-2 rounded-full ${
+                snapshot.subEnabled ? 'bg-[#136643]' : 'bg-[#6F8588]'
+              }`}
+            />
+            <span>{snapshot.subEnabled ? '订阅已开启' : '订阅已关闭'}</span>
           </button>
+
+          {snapshot.subEnabled ? (
+            <div className="cb-panel h-8 px-2.5 inline-flex items-center gap-2 min-w-0 flex-1 md:flex-initial md:max-w-[340px]">
+              <span className="font-mono text-[12px] text-[#4C6366] truncate select-all min-w-0 flex-1">
+                {activeUrl}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleCopyUrl(activeUrl, 'active')}
+                title="复制当前激活订阅链接"
+                className="h-7 w-7 -mr-1 rounded inline-flex items-center justify-center text-[#4C6366] hover:text-[#0F766E] shrink-0"
+              >
+                {copiedKey === 'active' ? (
+                  <Check className="w-3.5 h-3.5 text-[#136643]" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+          ) : null}
+
+          {confirmResetToken ? (
+            <div className="inline-flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmResetToken(false);
+                  void onResetSubToken();
+                }}
+                className="h-8 px-2.5 rounded-lg bg-[#AA303B] text-white text-[12px] font-medium"
+              >
+                确认重置
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmResetToken(false)}
+                className="h-8 px-2.5 cb-btn-secondary text-[12px]"
+              >
+                取消
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmResetToken(true)}
+              title="重置链接"
+              className="h-8 px-2.5 cb-btn-secondary text-[12px] font-medium inline-flex items-center gap-1 shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-[#4C6366]" />
+              <span>重置链接</span>
+            </button>
+          )}
+
+          {snapshot.subEnabled && (
+            <button
+              type="button"
+              onClick={() => void handleClashImportForUrl(activeUrl)}
+              className="hidden md:inline-flex h-8 px-3 cb-btn-secondary text-[12.5px] font-medium items-center gap-1 shrink-0"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-[#0F766E]" />
+              <span>导入 Clash</span>
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-3 md:flex items-center gap-2 shrink-0">
@@ -309,6 +374,14 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
                     </button>
 
                     <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setCloneSource(out)}
+                        title="克隆配置"
+                        className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#4C6366] active:bg-[#D4E8E5] active:text-[#0F766E]"
+                      >
+                        <CopyPlus className="w-4 h-4" />
+                      </button>
                       <button
                         type="button"
                         onClick={() => void handleCopyUrl(subUrl, out.id)}
@@ -490,6 +563,14 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
 
                         <button
                           type="button"
+                          onClick={() => setCloneSource(out)}
+                          title="克隆配置"
+                          className="h-7 w-7 rounded-lg inline-flex items-center justify-center text-[#4C6366] hover:text-[#0F766E] hover:bg-[#D4E8E5] transition-colors"
+                        >
+                          <CopyPlus className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => void handleCopyUrl(subUrl, out.id)}
                           title="复制链接"
                           className="h-7 w-7 rounded-lg inline-flex items-center justify-center text-[#4C6366] hover:text-[#0F766E] hover:bg-[#D4E8E5] transition-colors"
@@ -603,6 +684,23 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
           onOpenClash={() => handleClashImportForUrl(qrTarget.url)}
           onClose={() => setQrTarget(null)}
           onNotify={onNotify}
+        />
+      )}
+
+      {cloneSource && (
+        <CloneOutputModal
+          source={cloneSource}
+          onConfirm={async (newName, clearNodes) => {
+            const cloned = await onCloneOutput(
+              cloneSource.id,
+              newName,
+              clearNodes,
+            );
+            if (cloned && clearNodes) {
+              setWorkbenchState({ output: cloned, step: 1 });
+            }
+          }}
+          onClose={() => setCloneSource(null)}
         />
       )}
 

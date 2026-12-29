@@ -139,46 +139,77 @@ jobs:
 
           docker exec cb-hub-smoke /usr/local/bin/configbox-server --healthcheck
           curl -fsS http://127.0.0.1:17890/ | grep -q "ConfigBox Hub"
-          curl -fsS http://127.0.0.1:17890/sub/active.yaml | grep -q "mixed-port: 7890"
 
           python3 - <<'PY'
+          import http.cookiejar
           import json
+          import pathlib
+          import urllib.error
           import urllib.request
 
-          def rpc(cmd, payload):
+          cj = http.cookiejar.CookieJar()
+          opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+
+          def req_json(path, payload=None, method="POST"):
+              data = None if payload is None else json.dumps(payload).encode("utf-8")
               req = urllib.request.Request(
-                  f"http://127.0.0.1:17890/api/rpc/{cmd}",
-                  data=json.dumps(payload).encode("utf-8"),
+                  f"http://127.0.0.1:17890{path}",
+                  data=data,
                   headers={"Content-Type": "application/json"},
-                  method="POST",
+                  method=method,
               )
-              with urllib.request.urlopen(req, timeout=10) as resp:
+              with opener.open(req, timeout=10) as resp:
                   assert resp.status == 200, resp.status
                   return json.loads(resp.read().decode("utf-8"))
 
-          snap = rpc("get_snapshot", {})
-          assert snap.get("ok") is True, snap
-          res = snap["result"]
-          assert res.get("subServerRunning") is True, res
-          assert len(res.get("nodes", [])) == 0, f"Unexpected pre-populated nodes: {len(res.get('nodes', []))}"
-          assert len(res.get("externalSubscriptions", [])) == 0, "Unexpected pre-populated subs"
+          def fetch_status(url):
+              req = urllib.request.Request(url, method="GET")
+              try:
+                  with urllib.request.urlopen(req, timeout=10) as resp:
+                      return resp.status, resp.read().decode("utf-8", errors="ignore")
+              except urllib.error.HTTPError as exc:
+                  return exc.code, ""
 
-          ov = rpc("sync_get_overview", {})
-          assert ov.get("ok") is True, ov
-          relay = ov["result"]["relay"]
-          assert relay.get("officialUnlocked") is False, relay
-          assert relay.get("hasCustom") is False, relay
+          st = req_json("/api/auth/status", None, "GET")
+          assert st["ok"] is True and st["result"]["initialized"] is False, st
 
-          imp = rpc("import_nodes_raw", {
-              "rawText": "trojan://pwd@smoke.example.com:443#SmokeNode",
+          reg = req_json("/api/auth/register", {"username": "smokeadmin", "password": "smokepassword1"})
+          assert reg["ok"] is True and reg["result"]["user"]["role"] == "admin", reg
+          assert reg["result"]["recoveryKey"], reg
+
+          imp = req_json("/api/rpc/import_nodes_raw", {
+              "rawText": "trojan://supersecret@smoke.example.com:443#SmokeNode",
               "tags": ["smoke"],
           })
-          assert imp.get("ok") is True, imp
-          assert len(imp["result"].get("nodes", [])) == 1, imp
-          print("Container smoke, persistence & zero-leakage checks passed.")
+          assert imp["ok"] is True, imp
+          snap = imp["result"]
+          assert len(snap["nodes"]) == 1, snap
+          sub_token = snap["subToken"]
+          orig_id = snap["outputs"][0]["id"]
+
+          cloned = req_json("/api/rpc/clone_output", {
+              "outputId": orig_id,
+              "newName": "SmokeClone",
+              "clearNodes": True,
+          })
+          assert cloned["ok"] is True, cloned
+          assert len(cloned["result"]["snapshot"]["outputs"]) == 2, cloned
+
+          code, yaml_body = fetch_status(f"http://127.0.0.1:17890/sub/{sub_token}/active.yaml")
+          assert code == 200 and "SmokeNode" in yaml_body, (code, yaml_body[:120])
+
+          req_json("/api/account/subscription/toggle", {"enabled": False})
+          code_off, _ = fetch_status(f"http://127.0.0.1:17890/sub/{sub_token}/active.yaml")
+          assert code_off == 404, code_off
+
+          req_json("/api/account/subscription/toggle", {"enabled": True})
+          code_on, _ = fetch_status(f"http://127.0.0.1:17890/sub/{sub_token}/active.yaml")
+          assert code_on == 200, code_on
+          print("Container multi-user smoke checks passed.")
           PY
 
-          test -f "${SMOKE_DIR}/v2/workspace.json"
+          test -f "${SMOKE_DIR}/configbox.db"
+          ! grep -rn "SmokeNode\|supersecret" "${SMOKE_DIR}" || (echo "PLAINTEXT LEAK DETECTED!" >&2; exit 1)
 
       - name: Resolve image metadata
         id: meta

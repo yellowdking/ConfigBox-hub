@@ -1,0 +1,1417 @@
+use crate::crypto;
+use crate::db::{DbStore, SubSnapshotRecord};
+use crate::engine;
+use crate::models::{
+    new_short_id, now_millis, ConfigTemplate, ExternalSubscription, GroupOrchestrationMode,
+    HubSettings, NodeSelectionMode, NodeSource, OutputSubscription, ProxyNode, RuleEntry,
+    WorkspaceData, WorkspaceSnapshot,
+};
+use crate::network;
+use crate::speedtest::{self, SpeedtestController};
+use crate::storage::write_bytes_atomic;
+use crate::sub_server::{ResolvedSubscription, SubscriptionProvider};
+use crate::uri_parser;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
+use tokio::sync::{broadcast, Semaphore};
+use tokio::task::JoinSet;
+use zeroize::Zeroizing;
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct RuntimeEvent {
+    pub event: String,
+    pub payload: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct UserVaultPayload {
+    pub schema_version: u32,
+    pub workspace: WorkspaceData,
+    pub active_output_id: String,
+    pub sub_secret: String,
+}
+
+impl Default for UserVaultPayload {
+    fn default() -> Self {
+        let workspace = engine::default_workspace_data();
+        let active_output_id = workspace
+            .outputs
+            .first()
+            .map(|o| o.id.clone())
+            .unwrap_or_default();
+        Self {
+            schema_version: 3,
+            workspace,
+            active_output_id,
+            sub_secret: crypto::generate_sub_secret(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SubSnapshotPlain {
+    profile_name: String,
+    yaml_content: String,
+    subscription_userinfo: String,
+}
+
+#[derive(Clone)]
+pub struct TenantContext {
+    pub user_id: String,
+    pub dek: Zeroizing<[u8; 32]>,
+}
+
+pub struct TenantHub {
+    pub data_root: PathBuf,
+    pub vaults_dir: PathBuf,
+    pub db: Arc<DbStore>,
+    pub server_port: u16,
+    user_locks: RwLock<HashMap<String, Arc<Mutex<()>>>>,
+    speedtests: RwLock<HashMap<String, Arc<SpeedtestController>>>,
+    user_events: RwLock<HashMap<String, broadcast::Sender<RuntimeEvent>>>,
+}
+
+impl TenantHub {
+    pub fn new(data_root: PathBuf, db: Arc<DbStore>, server_port: u16) -> Self {
+        let vaults_dir = data_root.join("vaults");
+        let _ = std::fs::create_dir_all(&vaults_dir);
+        Self {
+            data_root,
+            vaults_dir,
+            db,
+            server_port,
+            user_locks: RwLock::new(HashMap::new()),
+            speedtests: RwLock::new(HashMap::new()),
+            user_events: RwLock::new(HashMap::new()),
+        }
+    }
+
+    pub fn vault_path(&self, user_id: &str) -> PathBuf {
+        self.vaults_dir.join(format!("{user_id}.vault"))
+    }
+
+    pub fn delete_vault_file(&self, user_id: &str) {
+        let path = self.vault_path(user_id);
+        let _ = std::fs::remove_file(path);
+    }
+
+    fn user_lock(&self, user_id: &str) -> Arc<Mutex<()>> {
+        if let Ok(map) = self.user_locks.read() {
+            if let Some(lock) = map.get(user_id) {
+                return lock.clone();
+            }
+        }
+        let mut map = self.user_locks.write().expect("user_locks write poisoned");
+        map.entry(user_id.to_string())
+            .or_insert_with(|| Arc::new(Mutex::new(())))
+            .clone()
+    }
+
+    fn speedtest_for_user(&self, user_id: &str) -> Arc<SpeedtestController> {
+        if let Ok(map) = self.speedtests.read() {
+            if let Some(ctrl) = map.get(user_id) {
+                return ctrl.clone();
+            }
+        }
+        let mut map = self.speedtests.write().expect("speedtests write poisoned");
+        map.entry(user_id.to_string())
+            .or_insert_with(|| Arc::new(SpeedtestController::new()))
+            .clone()
+    }
+
+    pub fn subscribe_user_events(&self, user_id: &str) -> broadcast::Receiver<RuntimeEvent> {
+        if let Ok(map) = self.user_events.read() {
+            if let Some(tx) = map.get(user_id) {
+                return tx.subscribe();
+            }
+        }
+        let mut map = self.user_events.write().expect("user_events write poisoned");
+        let tx = map
+            .entry(user_id.to_string())
+            .or_insert_with(|| broadcast::channel(128).0)
+            .clone();
+        tx.subscribe()
+    }
+
+    pub fn emit_user_event(&self, user_id: &str, event: &str, payload: serde_json::Value) {
+        if let Ok(map) = self.user_events.read() {
+            if let Some(tx) = map.get(user_id) {
+                let _ = tx.send(RuntimeEvent {
+                    event: event.to_string(),
+                    payload,
+                });
+            }
+        }
+    }
+
+    pub fn cleanup_user_runtime(&self, user_id: &str) {
+        if let Ok(mut map) = self.speedtests.write() {
+            if let Some(ctrl) = map.remove(user_id) {
+                ctrl.cancel();
+            }
+        }
+        if let Ok(mut map) = self.user_events.write() {
+            map.remove(user_id);
+        }
+        if let Ok(mut map) = self.user_locks.write() {
+            map.remove(user_id);
+        }
+    }
+
+    pub fn shutdown(&self) {
+        if let Ok(map) = self.speedtests.read() {
+            for ctrl in map.values() {
+                ctrl.cancel();
+            }
+        }
+    }
+
+    pub fn data_dir_path(&self) -> PathBuf {
+        self.data_root.clone()
+    }
+
+    fn normalize_vault(vault: &mut UserVaultPayload) {
+        vault.schema_version = 3;
+        vault.workspace.schema_version = 2;
+        if vault.workspace.templates.is_empty() {
+            vault.workspace.templates = engine::default_starter_templates();
+        }
+        if vault.workspace.outputs.is_empty() {
+            vault.workspace.outputs = engine::default_workspace_data().outputs;
+        }
+        if vault.active_output_id.is_empty()
+            || !vault
+                .workspace
+                .outputs
+                .iter()
+                .any(|o| o.id == vault.active_output_id)
+        {
+            vault.active_output_id = vault
+                .workspace
+                .outputs
+                .first()
+                .map(|o| o.id.clone())
+                .unwrap_or_default();
+        }
+        if crypto::decode_sub_secret(&vault.sub_secret).is_err() {
+            vault.sub_secret = crypto::generate_sub_secret();
+        }
+    }
+
+    pub fn load_vault(&self, user_id: &str, dek: &[u8; 32]) -> Result<UserVaultPayload, String> {
+        let path = self.vault_path(user_id);
+        if !path.is_file() {
+            return Err("用户加密库不存在".to_string());
+        }
+        let raw = std::fs::read(&path).map_err(|e| format!("读取加密库失败: {e}"))?;
+        let plaintext = crypto::unwrap_vault_blob(dek, user_id, &raw)?;
+        let mut vault: UserVaultPayload =
+            serde_json::from_slice(&plaintext).map_err(|e| format!("解析加密库失败: {e}"))?;
+        Self::normalize_vault(&mut vault);
+        Ok(vault)
+    }
+
+    pub fn save_vault(&self, user_id: &str, dek: &[u8; 32], vault: &UserVaultPayload) -> Result<(), String> {
+        let mut normalized = vault.clone();
+        Self::normalize_vault(&mut normalized);
+        let json_bytes = Zeroizing::new(
+            serde_json::to_vec(&normalized).map_err(|e| format!("序列化加密库失败: {e}"))?,
+        );
+        let blob = crypto::wrap_vault_blob(dek, user_id, &json_bytes)?;
+        write_bytes_atomic(&self.vault_path(user_id), &blob)?;
+        self.rebuild_encrypted_snapshots(&normalized)?;
+        Ok(())
+    }
+
+    pub fn init_user_vault(&self, user_id: &str, dek: &[u8; 32], sub_secret: String) -> Result<UserVaultPayload, String> {
+        let mut vault = UserVaultPayload::default();
+        vault.sub_secret = sub_secret;
+        self.save_vault(user_id, dek, &vault)?;
+        Ok(vault)
+    }
+
+    pub fn with_vault_read<R, F>(&self, ctx: &TenantContext, f: F) -> Result<R, String>
+    where
+        F: FnOnce(&UserVaultPayload) -> Result<R, String>,
+    {
+        let lock = self.user_lock(&ctx.user_id);
+        let _guard = lock.lock().map_err(|_| "存储锁异常".to_string())?;
+        let vault = self.load_vault(&ctx.user_id, &ctx.dek)?;
+        f(&vault)
+    }
+
+    pub fn with_vault_mut<R, F>(&self, ctx: &TenantContext, f: F) -> Result<R, String>
+    where
+        F: FnOnce(&mut UserVaultPayload) -> Result<R, String>,
+    {
+        let lock = self.user_lock(&ctx.user_id);
+        let _guard = lock.lock().map_err(|_| "存储锁异常".to_string())?;
+        let mut vault = self.load_vault(&ctx.user_id, &ctx.dek)?;
+        let res = f(&mut vault)?;
+        self.save_vault(&ctx.user_id, &ctx.dek, &vault)?;
+        Ok(res)
+    }
+
+    pub fn reset_subscription_token(&self, ctx: &TenantContext) -> Result<(String, bool), String> {
+        let lock = self.user_lock(&ctx.user_id);
+        let _guard = lock.lock().map_err(|_| "存储锁异常".to_string())?;
+        let mut vault = self.load_vault(&ctx.user_id, &ctx.dek)?;
+        let old_secret = crypto::decode_sub_secret(&vault.sub_secret)?;
+        let old_sub_id = crypto::derive_sub_id(&old_secret);
+        let new_secret_str = crypto::generate_sub_secret();
+        let new_secret = crypto::decode_sub_secret(&new_secret_str)?;
+        let new_sub_id = crypto::derive_sub_id(&new_secret);
+
+        vault.sub_secret = new_secret_str.clone();
+        self.db.delete_sub_snapshots(&old_sub_id)?;
+        self.db.set_user_sub_id(&ctx.user_id, &new_sub_id)?;
+        self.save_vault(&ctx.user_id, &ctx.dek, &vault)?;
+        let enabled = self
+            .db
+            .find_user_by_id(&ctx.user_id)?
+            .map(|u| u.sub_enabled)
+            .unwrap_or(false);
+        Ok((new_secret_str, enabled))
+    }
+
+    fn resolve_userinfo(ws: &WorkspaceData, output: &OutputSubscription) -> String {
+        let eligible = engine::resolve_output_nodes(output, &ws.nodes);
+        let sub_ids: HashSet<&str> = eligible
+            .iter()
+            .filter_map(|n| n.subscription_id.as_deref())
+            .collect();
+        if sub_ids.len() == 1 {
+            let sid = *sub_ids.iter().next().unwrap();
+            ws.external_subscriptions
+                .iter()
+                .find(|s| s.id == sid)
+                .map(|s| s.userinfo.clone())
+                .unwrap_or_default()
+        } else if ws.external_subscriptions.len() == 1 {
+            ws.external_subscriptions[0].userinfo.clone()
+        } else {
+            String::new()
+        }
+    }
+
+    fn compile_snapshot_plain(ws: &WorkspaceData, output: &OutputSubscription) -> SubSnapshotPlain {
+        let yaml_content =
+            engine::compile_output_subscription_with_templates(output, &ws.templates, &ws.nodes);
+        let subscription_userinfo = Self::resolve_userinfo(ws, output);
+        SubSnapshotPlain {
+            profile_name: output.name.clone(),
+            yaml_content,
+            subscription_userinfo,
+        }
+    }
+
+    pub fn rebuild_encrypted_snapshots(&self, vault: &UserVaultPayload) -> Result<(), String> {
+        let sub_secret = crypto::decode_sub_secret(&vault.sub_secret)?;
+        let sub_id = crypto::derive_sub_id(&sub_secret);
+        let enc_key = crypto::derive_sub_enc_key(&sub_secret);
+
+        let mut snapshots = Vec::new();
+        let active_out = vault
+            .workspace
+            .outputs
+            .iter()
+            .find(|o| o.id == vault.active_output_id)
+            .or_else(|| vault.workspace.outputs.first());
+
+        if let Some(active) = active_out {
+            let plain = Self::compile_snapshot_plain(&vault.workspace, active);
+            let json = Zeroizing::new(serde_json::to_vec(&plain).map_err(|e| format!("序列化快照失败: {e}"))?);
+            let key_hash = crypto::derive_sub_key_hash(&sub_secret, "active");
+            let blob = crypto::aes_gcm_encrypt(&enc_key, key_hash.as_bytes(), &json)?;
+            snapshots.push(SubSnapshotRecord { key_hash, blob });
+        }
+
+        let mut seen_hashes = HashSet::new();
+        if let Some(first) = snapshots.first() {
+            seen_hashes.insert(first.key_hash.clone());
+        }
+
+        for out in &vault.workspace.outputs {
+            let plain = Self::compile_snapshot_plain(&vault.workspace, out);
+            let json = Zeroizing::new(serde_json::to_vec(&plain).map_err(|e| format!("序列化快照失败: {e}"))?);
+            let mut keys = vec![out.id.as_str()];
+            let alias = out.alias.trim();
+            if !alias.is_empty() {
+                keys.push(alias);
+            }
+            for k in keys {
+                let key_hash = crypto::derive_sub_key_hash(&sub_secret, k);
+                if seen_hashes.insert(key_hash.clone()) {
+                    let blob = crypto::aes_gcm_encrypt(&enc_key, key_hash.as_bytes(), &json)?;
+                    snapshots.push(SubSnapshotRecord { key_hash, blob });
+                }
+            }
+        }
+
+        self.db.replace_sub_snapshots(&sub_id, &snapshots)
+    }
+
+    pub fn build_snapshot(&self, ctx: &TenantContext) -> Result<WorkspaceSnapshot, String> {
+        let user_sub_enabled = self
+            .db
+            .find_user_by_id(&ctx.user_id)?
+            .map(|u| u.sub_enabled)
+            .unwrap_or(false);
+        self.with_vault_read(ctx, |vault| {
+            let active_out = vault
+                .workspace
+                .outputs
+                .iter()
+                .find(|o| o.id == vault.active_output_id)
+                .or_else(|| vault.workspace.outputs.first());
+            let active_output_id = active_out.map(|o| o.id.clone()).unwrap_or_default();
+            let compiled_yaml = active_out
+                .map(|o| {
+                    engine::compile_output_subscription_with_templates(
+                        o,
+                        &vault.workspace.templates,
+                        &vault.workspace.nodes,
+                    )
+                })
+                .unwrap_or_default();
+
+            let mut compiled_node_counts = HashMap::new();
+            for out in &vault.workspace.outputs {
+                compiled_node_counts.insert(
+                    out.id.clone(),
+                    engine::resolve_output_nodes(out, &vault.workspace.nodes).len(),
+                );
+            }
+
+            let settings = HubSettings {
+                sub_port: self.server_port,
+                sub_running: user_sub_enabled,
+                active_profile_id: active_output_id.clone(),
+                active_output_id: active_output_id.clone(),
+            };
+
+            Ok(WorkspaceSnapshot {
+                nodes: vault.workspace.nodes.clone(),
+                external_subscriptions: vault.workspace.external_subscriptions.clone(),
+                templates: vault.workspace.templates.clone(),
+                outputs: vault.workspace.outputs.clone(),
+                active_output_id,
+                compiled_yaml,
+                compiled_node_counts,
+                settings,
+                sub_enabled: user_sub_enabled,
+                sub_token: vault.sub_secret.clone(),
+                sub_server_running: user_sub_enabled,
+                sub_port: self.server_port,
+                data_dir: String::new(),
+            })
+        })
+    }
+
+    pub fn cmd_select_output(&self, ctx: &TenantContext, output_id: String) -> Result<WorkspaceSnapshot, String> {
+        self.with_vault_mut(ctx, |vault| {
+            if !vault.workspace.outputs.iter().any(|o| o.id == output_id) {
+                return Err("配置不存在".to_string());
+            }
+            vault.active_output_id = output_id;
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_clone_output(
+        &self,
+        ctx: &TenantContext,
+        output_id: String,
+        new_name: String,
+        clear_nodes: bool,
+    ) -> Result<serde_json::Value, String> {
+        let cloned_id = self.with_vault_mut(ctx, |vault| {
+            let orig = vault
+                .workspace
+                .outputs
+                .iter()
+                .find(|o| o.id == output_id)
+                .cloned()
+                .ok_or_else(|| "配置不存在".to_string())?;
+            let now = now_millis();
+            let clean_name = new_name.trim();
+            let final_name = if clean_name.is_empty() {
+                format!("{} 副本", orig.name)
+            } else {
+                clean_name.to_string()
+            };
+            let mut copy = orig;
+            copy.id = new_short_id();
+            copy.name = final_name;
+            copy.alias = String::new();
+            copy.created_at = now;
+            copy.updated_at = now;
+            if clear_nodes {
+                copy.node_selection_mode = NodeSelectionMode::Manual;
+                copy.selected_tags = Vec::new();
+                copy.selected_node_ids = Vec::new();
+            }
+            let id = copy.id.clone();
+            vault.workspace.outputs.push(copy);
+            Ok(id)
+        })?;
+        let snapshot = self.build_snapshot(ctx)?;
+        Ok(serde_json::json!({
+            "snapshot": snapshot,
+            "clonedOutputId": cloned_id,
+        }))
+    }
+
+    pub fn cmd_import_nodes_raw(
+        &self,
+        ctx: &TenantContext,
+        raw_text: String,
+        tags: Vec<String>,
+    ) -> Result<WorkspaceSnapshot, String> {
+        let trimmed = raw_text.trim();
+        if trimmed.is_empty() {
+            return Err("请输入节点内容".to_string());
+        }
+        let mut nodes = if uri_parser::looks_like_uri_list(trimmed) {
+            let (list, _) = uri_parser::parse_batch_lenient(trimmed);
+            list
+        } else if let Some(decoded) = uri_parser::try_decode_base64_subscription(trimmed) {
+            let (list, _) = uri_parser::parse_batch_lenient(&decoded);
+            list
+        } else {
+            engine::parse_nodes_from_yaml(trimmed, NodeSource::Custom, None)?
+        };
+        if nodes.is_empty() {
+            return Err("未解析到有效节点".to_string());
+        }
+        for n in &mut nodes {
+            n.source = NodeSource::Custom;
+        }
+        let clean_tags: Vec<String> = tags
+            .into_iter()
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+            .collect();
+        self.with_vault_mut(ctx, |vault| {
+            engine::add_nodes_to_workspace(&mut vault.workspace, nodes, &clean_tags);
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_update_global_node(&self, ctx: &TenantContext, node: ProxyNode) -> Result<WorkspaceSnapshot, String> {
+        self.with_vault_mut(ctx, |vault| {
+            engine::update_global_node_cascade(&mut vault.workspace, node)
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_rename_global_node(
+        &self,
+        ctx: &TenantContext,
+        node_id: String,
+        new_name: String,
+    ) -> Result<WorkspaceSnapshot, String> {
+        self.with_vault_mut(ctx, |vault| {
+            engine::rename_global_node_cascade(&mut vault.workspace, &node_id, &new_name)
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_delete_global_nodes(&self, ctx: &TenantContext, node_ids: Vec<String>) -> Result<WorkspaceSnapshot, String> {
+        if node_ids.is_empty() {
+            return self.build_snapshot(ctx);
+        }
+        self.with_vault_mut(ctx, |vault| {
+            engine::delete_global_nodes_cascade(&mut vault.workspace, &node_ids);
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_reorder_global_nodes(&self, ctx: &TenantContext, ordered_ids: Vec<String>) -> Result<WorkspaceSnapshot, String> {
+        self.with_vault_mut(ctx, |vault| {
+            let rank: HashMap<&str, usize> = ordered_ids
+                .iter()
+                .enumerate()
+                .map(|(i, id)| (id.as_str(), i))
+                .collect();
+            let mut indexed: Vec<(usize, usize, ProxyNode)> = vault
+                .workspace
+                .nodes
+                .drain(..)
+                .enumerate()
+                .map(|(orig, n)| (rank.get(n.id.as_str()).copied().unwrap_or(usize::MAX), orig, n))
+                .collect();
+            indexed.sort_by_key(|(r, orig, _)| (*r, *orig));
+            vault.workspace.nodes = indexed.into_iter().map(|(_, _, n)| n).collect();
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_reorder_nodes_by_tags(&self, ctx: &TenantContext, tag_order: Vec<String>) -> Result<WorkspaceSnapshot, String> {
+        self.with_vault_mut(ctx, |vault| {
+            engine::reorder_nodes_by_tag_order(&mut vault.workspace, &tag_order);
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_batch_tag_nodes(
+        &self,
+        ctx: &TenantContext,
+        node_ids: Vec<String>,
+        tags: Vec<String>,
+        mode: String,
+    ) -> Result<WorkspaceSnapshot, String> {
+        let target_ids: HashSet<&str> = node_ids.iter().map(String::as_str).collect();
+        let clean_tags: Vec<String> = tags
+            .into_iter()
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+            .collect();
+        self.with_vault_mut(ctx, |vault| {
+            for n in &mut vault.workspace.nodes {
+                if !target_ids.contains(n.id.as_str()) {
+                    continue;
+                }
+                match mode.as_str() {
+                    "replace" => n.tags = clean_tags.clone(),
+                    "remove" => {
+                        let rm: HashSet<&str> = clean_tags.iter().map(String::as_str).collect();
+                        n.tags.retain(|t| !rm.contains(t.as_str()));
+                    }
+                    _ => {
+                        let mut seen: HashSet<String> = n.tags.iter().cloned().collect();
+                        for t in &clean_tags {
+                            if seen.insert(t.clone()) {
+                                n.tags.push(t.clone());
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_batch_rename_nodes(
+        &self,
+        ctx: &TenantContext,
+        node_ids: Vec<String>,
+        prefix: String,
+        find_text: String,
+        replace_text: String,
+    ) -> Result<WorkspaceSnapshot, String> {
+        let target_ids: HashSet<String> = node_ids.into_iter().collect();
+        self.with_vault_mut(ctx, |vault| {
+            let ids_in_order: Vec<String> = vault
+                .workspace
+                .nodes
+                .iter()
+                .filter(|n| target_ids.contains(&n.id))
+                .map(|n| n.id.clone())
+                .collect();
+            for id in ids_in_order {
+                let Some(cur_name) = vault
+                    .workspace
+                    .nodes
+                    .iter()
+                    .find(|n| n.id == id)
+                    .map(|n| n.name.clone())
+                else {
+                    continue;
+                };
+                let mut next_name = cur_name.clone();
+                if !find_text.is_empty() {
+                    next_name = next_name.replace(&find_text, &replace_text);
+                }
+                if !prefix.is_empty() && !next_name.starts_with(&prefix) {
+                    next_name = format!("{prefix}{next_name}");
+                }
+                next_name = next_name.trim().to_string();
+                if !next_name.is_empty() && next_name != cur_name {
+                    let _ = engine::rename_global_node_cascade(&mut vault.workspace, &id, &next_name);
+                }
+            }
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_batch_bind_relay(
+        &self,
+        ctx: &TenantContext,
+        node_ids: Vec<String>,
+        entry_proxy: Option<String>,
+    ) -> Result<WorkspaceSnapshot, String> {
+        let exit_ids: HashSet<String> = node_ids.into_iter().collect();
+        self.with_vault_mut(ctx, |vault| {
+            vault.workspace.nodes = engine::apply_dialer_proxy(
+                &vault.workspace.nodes,
+                &exit_ids,
+                entry_proxy.as_deref(),
+            );
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub async fn cmd_resolve_domain_ips(&self, domain: String) -> Result<Vec<String>, String> {
+        network::resolve_domain_ips(&domain, network::DEFAULT_DOH_URL).await
+    }
+
+    pub async fn cmd_convert_nodes_domain_to_ip(
+        &self,
+        ctx: &TenantContext,
+        node_ids: Vec<String>,
+        chosen_ip: Option<String>,
+    ) -> Result<WorkspaceSnapshot, String> {
+        let snapshot_nodes = self.with_vault_read(ctx, |v| Ok(v.workspace.nodes.clone()))?;
+        let updated_opt = crate::convert_nodes_domains_with_resolver(
+            &snapshot_nodes,
+            &node_ids,
+            chosen_ip.as_deref(),
+            |dom| async move { network::resolve_domain_ips(&dom, network::DEFAULT_DOH_URL).await },
+        )
+        .await?;
+        if let Some(next_nodes) = updated_opt {
+            self.with_vault_mut(ctx, |vault| {
+                let by_id: HashMap<String, ProxyNode> =
+                    next_nodes.into_iter().map(|n| (n.id.clone(), n)).collect();
+                for node in &mut vault.workspace.nodes {
+                    if let Some(updated) = by_id.get(&node.id) {
+                        *node = updated.clone();
+                    }
+                }
+                Ok(())
+            })?;
+        }
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_restore_nodes_domain(&self, ctx: &TenantContext, node_ids: Vec<String>) -> Result<WorkspaceSnapshot, String> {
+        self.with_vault_mut(ctx, |vault| {
+            if let Some(next_nodes) =
+                crate::restore_nodes_domain_in_slice(&vault.workspace.nodes, &node_ids)?
+            {
+                vault.workspace.nodes = next_nodes;
+            }
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_parse_raw_node_yaml(&self, raw_yaml: String) -> Result<Vec<ProxyNode>, String> {
+        let trimmed = raw_yaml.trim();
+        if trimmed.is_empty() {
+            return Ok(Vec::new());
+        }
+        if uri_parser::looks_like_uri_list(trimmed) {
+            let (mut list, _) = uri_parser::parse_batch_lenient(trimmed);
+            for n in &mut list {
+                n.source = NodeSource::Custom;
+            }
+            if !list.is_empty() {
+                return Ok(engine::deduplicate_nodes(&list));
+            }
+        }
+        if let Some(decoded) = uri_parser::try_decode_base64_subscription(trimmed) {
+            let (mut list, _) = uri_parser::parse_batch_lenient(&decoded);
+            for n in &mut list {
+                n.source = NodeSource::Custom;
+            }
+            if !list.is_empty() {
+                return Ok(engine::deduplicate_nodes(&list));
+            }
+        }
+        engine::parse_nodes_from_yaml(trimmed, NodeSource::Custom, None)
+    }
+
+    pub fn cmd_export_nodes_uris(&self, nodes: Vec<ProxyNode>) -> Result<Vec<String>, String> {
+        Ok(uri_parser::nodes_to_uri_list(&nodes))
+    }
+
+    pub fn cmd_patch_node_raw_yaml(
+        &self,
+        node: ProxyNode,
+        name: String,
+        server: String,
+        port: u16,
+        udp: bool,
+        dialer_proxy: Option<String>,
+    ) -> Result<ProxyNode, String> {
+        if name.trim().is_empty() {
+            return Err("节点名称不能为空".to_string());
+        }
+        if server.trim().is_empty() {
+            return Err("服务器地址不能为空".to_string());
+        }
+        if port == 0 {
+            return Err("端口号无效".to_string());
+        }
+        let mut patched = engine::update_node_basic_fields(&node, &name, &server, port, udp, dialer_proxy);
+        patched.id = node.id;
+        Ok(patched)
+    }
+
+    pub async fn cmd_upsert_external_subscription(
+        &self,
+        ctx: &TenantContext,
+        mut sub: ExternalSubscription,
+        fetch_now: Option<bool>,
+    ) -> Result<WorkspaceSnapshot, String> {
+        let clean_url = sub.url.trim().to_string();
+        if clean_url.is_empty() {
+            return Err("请输入订阅链接".to_string());
+        }
+        sub.url = clean_url.clone();
+        if sub.id.trim().is_empty() {
+            sub.id = new_short_id();
+        }
+        if sub.name.trim().is_empty() {
+            sub.name = url::Url::parse(&clean_url)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_string))
+                .unwrap_or_else(|| "外部订阅".to_string());
+        }
+        if sub.tag.trim().is_empty() {
+            sub.tag = sub.name.clone();
+        }
+        let fetched = if fetch_now.unwrap_or(true) {
+            Some(network::fetch_subscription(&clean_url).await?)
+        } else {
+            None
+        };
+        self.with_vault_mut(ctx, |vault| {
+            if let Some((raw_content, userinfo_opt)) = fetched {
+                if let Some(ui) = userinfo_opt {
+                    sub.userinfo = ui;
+                }
+                engine::apply_external_subscription(&mut vault.workspace, &sub, &raw_content)?;
+            } else if let Some(slot) = vault
+                .workspace
+                .external_subscriptions
+                .iter_mut()
+                .find(|s| s.id == sub.id)
+            {
+                *slot = sub;
+            } else {
+                vault.workspace.external_subscriptions.push(sub);
+            }
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub async fn cmd_refresh_external_subscription(
+        &self,
+        ctx: &TenantContext,
+        sub_id: String,
+    ) -> Result<WorkspaceSnapshot, String> {
+        let mut sub = self.with_vault_read(ctx, |v| {
+            v.workspace
+                .external_subscriptions
+                .iter()
+                .find(|s| s.id == sub_id)
+                .cloned()
+                .ok_or_else(|| "外部订阅不存在".to_string())
+        })?;
+        let (raw_content, userinfo_opt) = network::fetch_subscription(&sub.url).await?;
+        if let Some(ui) = userinfo_opt {
+            sub.userinfo = ui;
+        }
+        self.with_vault_mut(ctx, |vault| {
+            engine::apply_external_subscription(&mut vault.workspace, &sub, &raw_content)
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub async fn cmd_refresh_all_external_subscriptions(
+        &self,
+        ctx: &TenantContext,
+    ) -> Result<WorkspaceSnapshot, String> {
+        let subs = self.with_vault_read(ctx, |v| Ok(v.workspace.external_subscriptions.clone()))?;
+        if subs.is_empty() {
+            return self.build_snapshot(ctx);
+        }
+        let mut fetched_list = Vec::new();
+        for mut sub in subs {
+            if let Ok((raw_content, userinfo_opt)) = network::fetch_subscription(&sub.url).await {
+                if let Some(ui) = userinfo_opt {
+                    sub.userinfo = ui;
+                }
+                fetched_list.push((sub, raw_content));
+            }
+        }
+        self.with_vault_mut(ctx, |vault| {
+            for (sub, raw_content) in fetched_list {
+                let _ = engine::apply_external_subscription(&mut vault.workspace, &sub, &raw_content);
+            }
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_delete_external_subscription(
+        &self,
+        ctx: &TenantContext,
+        sub_id: String,
+        remove_nodes: bool,
+    ) -> Result<WorkspaceSnapshot, String> {
+        self.with_vault_mut(ctx, |vault| {
+            engine::remove_external_subscription(&mut vault.workspace, &sub_id, remove_nodes);
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_create_template_from_preset(
+        &self,
+        ctx: &TenantContext,
+        preset_id: String,
+        name: Option<String>,
+    ) -> Result<WorkspaceSnapshot, String> {
+        self.with_vault_mut(ctx, |vault| {
+            let now = now_millis();
+            let mut tpl = if preset_id == "blank" {
+                ConfigTemplate {
+                    id: new_short_id(),
+                    name: "空白模板".to_string(),
+                    base_config_yaml: "mixed-port: 7890\nallow-lan: false\nmode: rule\nlog-level: info\nipv6: true\n".to_string(),
+                    proxy_groups: vec![engine::build_proxy_group(
+                        None,
+                        "🚀 节点选择",
+                        "select",
+                        vec!["DIRECT".to_string()],
+                        None,
+                        None,
+                        None,
+                        true,
+                    )],
+                    rules: vec![
+                        RuleEntry::new("GEOIP", "LAN", "DIRECT", true),
+                        RuleEntry::new("GEOIP", "CN", "DIRECT", false),
+                        RuleEntry::new("MATCH", "", "🚀 节点选择", false),
+                    ],
+                    rule_providers_yaml: String::new(),
+                    created_at: now,
+                    updated_at: now,
+                }
+            } else {
+                let starters = engine::default_starter_templates();
+                let mut found = starters
+                    .iter()
+                    .find(|t| t.id == preset_id)
+                    .cloned()
+                    .unwrap_or_else(|| starters[0].clone());
+                found.id = new_short_id();
+                found.created_at = now;
+                found.updated_at = now;
+                found
+            };
+            if let Some(custom_name) = name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                tpl.name = custom_name.to_string();
+            }
+            vault.workspace.templates.push(tpl);
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_import_template_yaml(
+        &self,
+        ctx: &TenantContext,
+        name: String,
+        raw_yaml: String,
+        also_import_nodes: bool,
+        node_tag: Option<String>,
+    ) -> Result<WorkspaceSnapshot, String> {
+        let clean_name = if name.trim().is_empty() { "导入模板" } else { name.trim() };
+        let (tpl, nodes) = engine::parse_yaml_as_template(clean_name, &raw_yaml)?;
+        self.with_vault_mut(ctx, |vault| {
+            if also_import_nodes && !nodes.is_empty() {
+                let tag = node_tag
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(clean_name)
+                    .to_string();
+                engine::add_nodes_to_workspace(&mut vault.workspace, nodes, &[tag]);
+            }
+            vault.workspace.templates.push(tpl);
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_save_template(&self, ctx: &TenantContext, mut template: ConfigTemplate) -> Result<WorkspaceSnapshot, String> {
+        if template.name.trim().is_empty() {
+            return Err("模板名称不能为空".to_string());
+        }
+        template.name = template.name.trim().to_string();
+        template.updated_at = now_millis();
+        if template.id.trim().is_empty() {
+            template.id = new_short_id();
+        }
+        if template.created_at <= 0 {
+            template.created_at = template.updated_at;
+        }
+        template.proxy_groups = engine::normalize_proxy_groups(&template.proxy_groups);
+        self.with_vault_mut(ctx, |vault| {
+            if let Some(slot) = vault.workspace.templates.iter_mut().find(|t| t.id == template.id) {
+                *slot = template;
+            } else {
+                vault.workspace.templates.push(template);
+            }
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_duplicate_template(
+        &self,
+        ctx: &TenantContext,
+        template_id: String,
+        new_name: Option<String>,
+    ) -> Result<WorkspaceSnapshot, String> {
+        self.with_vault_mut(ctx, |vault| {
+            let orig = vault
+                .workspace
+                .templates
+                .iter()
+                .find(|t| t.id == template_id)
+                .cloned()
+                .ok_or_else(|| "模板不存在".to_string())?;
+            let now = now_millis();
+            let copy_name = new_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("{} 副本", orig.name));
+            let copy = ConfigTemplate {
+                id: new_short_id(),
+                name: copy_name,
+                created_at: now,
+                updated_at: now,
+                ..orig
+            };
+            vault.workspace.templates.push(copy);
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_delete_template(&self, ctx: &TenantContext, template_id: String) -> Result<WorkspaceSnapshot, String> {
+        self.with_vault_mut(ctx, |vault| {
+            if vault.workspace.templates.len() <= 1 {
+                return Err("至少保留一个模板".to_string());
+            }
+            vault.workspace.templates.retain(|t| t.id != template_id);
+            let fallback_id = vault
+                .workspace
+                .templates
+                .first()
+                .map(|t| t.id.clone())
+                .unwrap_or_default();
+            for out in &mut vault.workspace.outputs {
+                if out.template_id == template_id {
+                    out.template_id = fallback_id.clone();
+                }
+            }
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub async fn cmd_import_full_clash_url(
+        &self,
+        ctx: &TenantContext,
+        url: String,
+        name: Option<String>,
+        also_create_template: bool,
+        also_create_output: bool,
+    ) -> Result<WorkspaceSnapshot, String> {
+        let clean_url = url.trim().to_string();
+        if clean_url.is_empty() {
+            return Err("请输入订阅链接".to_string());
+        }
+        let (raw_body, userinfo_opt) = network::fetch_subscription(&clean_url).await?;
+        let derived_name = name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .or_else(|| {
+                url::Url::parse(&clean_url)
+                    .ok()
+                    .and_then(|u| u.host_str().map(str::to_string))
+            })
+            .unwrap_or_else(|| "订阅配置".to_string());
+
+        let sub = ExternalSubscription {
+            id: new_short_id(),
+            name: derived_name.clone(),
+            url: clean_url,
+            name_prefix: String::new(),
+            tag: derived_name.clone(),
+            last_updated_at: now_millis(),
+            node_count: 0,
+            userinfo: userinfo_opt.unwrap_or_default(),
+        };
+
+        self.with_vault_mut(ctx, |vault| {
+            engine::apply_external_subscription(&mut vault.workspace, &sub, &raw_body)?;
+            let mut bound_tpl_id = vault
+                .workspace
+                .templates
+                .first()
+                .map(|t| t.id.clone())
+                .unwrap_or_default();
+            if also_create_template {
+                if let Ok((mut tpl, _)) = engine::parse_yaml_as_template(&derived_name, &raw_body) {
+                    if !tpl.proxy_groups.is_empty() || !tpl.rules.is_empty() {
+                        tpl.name = format!("{derived_name} · 模板");
+                        bound_tpl_id = tpl.id.clone();
+                        vault.workspace.templates.push(tpl);
+                    }
+                }
+            }
+            if also_create_output {
+                let now = now_millis();
+                let out = OutputSubscription {
+                    id: new_short_id(),
+                    name: derived_name.clone(),
+                    alias: String::new(),
+                    template_id: bound_tpl_id,
+                    node_selection_mode: NodeSelectionMode::Tags,
+                    selected_tags: vec![derived_name],
+                    selected_node_ids: Vec::new(),
+                    group_mode: GroupOrchestrationMode::Auto,
+                    custom_groups: Vec::new(),
+                    override_base_yaml: String::new(),
+                    extra_rules: Vec::new(),
+                    created_at: now,
+                    updated_at: now,
+                };
+                vault.active_output_id = out.id.clone();
+                vault.workspace.outputs.push(out);
+            }
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_create_output(&self, ctx: &TenantContext, mut output: OutputSubscription) -> Result<WorkspaceSnapshot, String> {
+        let now = now_millis();
+        if output.id.trim().is_empty() {
+            output.id = new_short_id();
+        }
+        output.name = if output.name.trim().is_empty() {
+            "新建订阅".to_string()
+        } else {
+            output.name.trim().to_string()
+        };
+        output.alias = output
+            .alias
+            .trim()
+            .trim_end_matches(".yaml")
+            .trim_end_matches(".yml")
+            .to_string();
+        output.created_at = now;
+        output.updated_at = now;
+        self.with_vault_mut(ctx, |vault| {
+            if output.template_id.trim().is_empty() {
+                output.template_id = vault
+                    .workspace
+                    .templates
+                    .first()
+                    .map(|t| t.id.clone())
+                    .unwrap_or_default();
+            }
+            vault.active_output_id = output.id.clone();
+            vault.workspace.outputs.push(output);
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_update_output(&self, ctx: &TenantContext, mut output: OutputSubscription) -> Result<WorkspaceSnapshot, String> {
+        if output.name.trim().is_empty() {
+            return Err("订阅名称不能为空".to_string());
+        }
+        output.name = output.name.trim().to_string();
+        output.alias = output
+            .alias
+            .trim()
+            .trim_end_matches(".yaml")
+            .trim_end_matches(".yml")
+            .to_string();
+        output.updated_at = now_millis();
+        output.custom_groups = engine::normalize_proxy_groups(&output.custom_groups);
+        self.with_vault_mut(ctx, |vault| {
+            if let Some(slot) = vault.workspace.outputs.iter_mut().find(|o| o.id == output.id) {
+                *slot = output;
+            } else {
+                vault.workspace.outputs.push(output);
+            }
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_delete_output(&self, ctx: &TenantContext, output_id: String) -> Result<WorkspaceSnapshot, String> {
+        self.with_vault_mut(ctx, |vault| {
+            if vault.workspace.outputs.len() <= 1 {
+                return Err("至少保留一个输出订阅".to_string());
+            }
+            vault.workspace.outputs.retain(|o| o.id != output_id);
+            if vault.active_output_id == output_id {
+                vault.active_output_id = vault
+                    .workspace
+                    .outputs
+                    .first()
+                    .map(|o| o.id.clone())
+                    .unwrap_or_default();
+            }
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_reorder_outputs(&self, ctx: &TenantContext, ordered_ids: Vec<String>) -> Result<WorkspaceSnapshot, String> {
+        self.with_vault_mut(ctx, |vault| {
+            let rank: HashMap<&str, usize> = ordered_ids
+                .iter()
+                .enumerate()
+                .map(|(i, id)| (id.as_str(), i))
+                .collect();
+            let mut indexed: Vec<(usize, usize, OutputSubscription)> = vault
+                .workspace
+                .outputs
+                .drain(..)
+                .enumerate()
+                .map(|(orig, o)| (rank.get(o.id.as_str()).copied().unwrap_or(usize::MAX), orig, o))
+                .collect();
+            indexed.sort_by_key(|(r, orig, _)| (*r, *orig));
+            vault.workspace.outputs = indexed.into_iter().map(|(_, _, o)| o).collect();
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_compile_output_preview(&self, ctx: &TenantContext, output_id: String) -> Result<String, String> {
+        self.with_vault_read(ctx, |vault| {
+            let output = vault
+                .workspace
+                .outputs
+                .iter()
+                .find(|o| o.id == output_id)
+                .ok_or_else(|| "订阅不存在".to_string())?;
+            Ok(engine::compile_output_subscription_with_templates(
+                output,
+                &vault.workspace.templates,
+                &vault.workspace.nodes,
+            ))
+        })
+    }
+
+    pub fn cmd_preview_compiled_output(&self, ctx: &TenantContext, output: OutputSubscription) -> Result<String, String> {
+        self.with_vault_read(ctx, |vault| {
+            Ok(engine::compile_output_subscription_with_templates(
+                &output,
+                &vault.workspace.templates,
+                &vault.workspace.nodes,
+            ))
+        })
+    }
+
+    pub fn cmd_reset_output_board_from_template(
+        &self,
+        ctx: &TenantContext,
+        output_id: String,
+    ) -> Result<WorkspaceSnapshot, String> {
+        self.with_vault_mut(ctx, |vault| {
+            let output = vault
+                .workspace
+                .outputs
+                .iter()
+                .find(|o| o.id == output_id)
+                .cloned()
+                .ok_or_else(|| "订阅不存在".to_string())?;
+            let tpl = vault
+                .workspace
+                .templates
+                .iter()
+                .find(|t| t.id == output.template_id)
+                .cloned();
+            let eligible = engine::resolve_output_nodes(&output, &vault.workspace.nodes);
+            let expanded = if let Some(ref t) = tpl {
+                engine::expand_template_groups(&t.proxy_groups, &eligible)
+            } else {
+                engine::resolve_output_groups(&output, None, &eligible)
+            };
+            if let Some(slot) = vault.workspace.outputs.iter_mut().find(|o| o.id == output_id) {
+                slot.group_mode = GroupOrchestrationMode::Board;
+                slot.custom_groups = expanded;
+                slot.updated_at = now_millis();
+            }
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub fn cmd_auto_group_output_by_region(
+        &self,
+        ctx: &TenantContext,
+        output_id: String,
+    ) -> Result<WorkspaceSnapshot, String> {
+        self.with_vault_mut(ctx, |vault| {
+            let output = vault
+                .workspace
+                .outputs
+                .iter()
+                .find(|o| o.id == output_id)
+                .cloned()
+                .ok_or_else(|| "订阅不存在".to_string())?;
+            let eligible = engine::resolve_output_nodes(&output, &vault.workspace.nodes);
+            let region_groups = engine::auto_group_nodes_by_region(&eligible);
+            let region_names: Vec<String> = region_groups.iter().map(|g| g.name.clone()).collect();
+            let mut base_groups =
+                if output.group_mode == GroupOrchestrationMode::Board && !output.custom_groups.is_empty() {
+                    output.custom_groups.clone()
+                } else {
+                    let tpl = vault.workspace.templates.iter().find(|t| t.id == output.template_id);
+                    engine::resolve_output_groups(&output, tpl, &eligible)
+                };
+            for rg in region_groups {
+                if let Some(existing) = base_groups.iter_mut().find(|g| g.name == rg.name) {
+                    existing.proxies = rg.proxies;
+                } else {
+                    base_groups.push(rg);
+                }
+            }
+            if let Some(first) = base_groups.first_mut() {
+                for rname in &region_names {
+                    if !first.proxies.contains(rname) && first.name != *rname {
+                        first.proxies.insert(0, rname.clone());
+                    }
+                }
+            }
+            if let Some(slot) = vault.workspace.outputs.iter_mut().find(|o| o.id == output_id) {
+                slot.group_mode = GroupOrchestrationMode::Board;
+                slot.custom_groups = engine::normalize_proxy_groups(&base_groups);
+                slot.updated_at = now_millis();
+            }
+            Ok(())
+        })?;
+        self.build_snapshot(ctx)
+    }
+
+    pub async fn cmd_test_nodes_latency(
+        &self,
+        nodes: Vec<ProxyNode>,
+    ) -> Result<HashMap<String, Option<u64>>, String> {
+        if nodes.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let sem = Arc::new(Semaphore::new(32));
+        let mut join_set = JoinSet::new();
+        for node in nodes {
+            let sem_clone = sem.clone();
+            join_set.spawn(async move {
+                let _permit = sem_clone.acquire_owned().await.ok();
+                let tcp = network::test_tcp_latency(&node.server, node.port, 3000, network::DEFAULT_DOH_URL).await;
+                (node.id, tcp)
+            });
+        }
+        let mut results = HashMap::new();
+        while let Some(res) = join_set.join_next().await {
+            if let Ok((id, latency)) = res {
+                results.insert(id, latency);
+            }
+        }
+        Ok(results)
+    }
+
+    pub async fn cmd_run_nodes_speedtest(
+        self: &Arc<Self>,
+        ctx: &TenantContext,
+        mut req: speedtest::SpeedtestRequest,
+    ) -> Result<HashMap<String, speedtest::SpeedtestNodeResult>, String> {
+        if req.context_proxies.is_empty() && req.context_groups.is_empty() {
+            self.with_vault_read(ctx, |vault| {
+                req.context_proxies = vault.workspace.nodes.clone();
+                if let Some(active_out) = vault
+                    .workspace
+                    .outputs
+                    .iter()
+                    .find(|o| o.id == vault.active_output_id)
+                    .or_else(|| vault.workspace.outputs.first())
+                {
+                    let tpl = vault
+                        .workspace
+                        .templates
+                        .iter()
+                        .find(|t| t.id == active_out.template_id);
+                    let eligible = engine::resolve_output_nodes(active_out, &vault.workspace.nodes);
+                    req.context_groups = engine::resolve_output_groups(active_out, tpl, &eligible);
+                }
+                Ok(())
+            })?;
+        }
+        let work_dir: PathBuf = self.data_root.join("runtime").join("speedtest").join(&ctx.user_id);
+        let _ = std::fs::create_dir_all(&work_dir);
+        let hub = self.clone();
+        let uid = ctx.user_id.clone();
+        let ctrl = self.speedtest_for_user(&ctx.user_id);
+        ctrl.run(&work_dir, req, move |ev| {
+            if let Ok(payload) = serde_json::to_value(&ev) {
+                hub.emit_user_event(&uid, "speedtest-progress", payload);
+            }
+        })
+        .await
+    }
+
+    pub fn cmd_cancel_nodes_speedtest(&self, ctx: &TenantContext) -> Result<(), String> {
+        self.speedtest_for_user(&ctx.user_id).cancel();
+        Ok(())
+    }
+}
+
+impl SubscriptionProvider for TenantHub {
+    fn resolve_by_token_and_key(&self, token: &str, key: &str) -> Option<ResolvedSubscription> {
+        let sub_secret = crypto::decode_sub_secret(token).ok()?;
+        let sub_id = crypto::derive_sub_id(&sub_secret);
+        if !self.db.is_sub_enabled_by_sub_id(&sub_id).ok()? {
+            return None;
+        }
+        let normalized = key
+            .trim()
+            .trim_end_matches(".yaml")
+            .trim_end_matches(".yml");
+        let lookup_key = if normalized.is_empty() { "active" } else { normalized };
+        let key_hash = crypto::derive_sub_key_hash(&sub_secret, lookup_key);
+        let blob = self.db.get_sub_snapshot_blob(&sub_id, &key_hash).ok()??;
+        let enc_key = crypto::derive_sub_enc_key(&sub_secret);
+        let plaintext = crypto::aes_gcm_decrypt(&enc_key, key_hash.as_bytes(), &blob).ok()?;
+        let plain: SubSnapshotPlain = serde_json::from_slice(&plaintext).ok()?;
+        Some(ResolvedSubscription {
+            profile_name: plain.profile_name,
+            yaml_content: plain.yaml_content,
+            subscription_userinfo: plain.subscription_userinfo,
+        })
+    }
+}
+
+pub fn cleanup_runtime_tmp(data_root: &Path) {
+    speedtest::cleanup_stale_helpers(data_root);
+}

@@ -1,6 +1,6 @@
 export type NodeSource = 'SUBSCRIPTION' | 'CUSTOM';
 
-export type AppModule = 'outputs' | 'nodes' | 'sync';
+export type AppModule = 'outputs' | 'nodes' | 'push' | 'account' | 'admin';
 
 export interface ProxyNode {
   id: string;
@@ -101,6 +101,8 @@ export interface WorkspaceSnapshot {
   compiledYaml: string;
   compiledNodeCounts: Record<string, number>;
   settings: HubSettings;
+  subEnabled: boolean;
+  subToken: string;
   subServerRunning: boolean;
   subPort: number;
   dataDir: string;
@@ -269,130 +271,61 @@ export function formatSubscriptionUserinfo(
   return { text: parts.join(' · '), expired };
 }
 
-export interface SyncRelayStatus {
-  mode: 'default' | 'custom' | string;
-  hasCustom: boolean;
-  officialUnlocked?: boolean;
+export interface AuthUser {
+  id: string;
+  username: string;
+  role: 'admin' | 'user' | string;
+  canPush: boolean;
+  allowReceivePush: boolean;
+  subEnabled: boolean;
+  totpEnabled: boolean;
+  vaultResetPending: boolean;
 }
 
-export interface SyncPingInfo {
-  ok: boolean;
-  latencyMs: number;
+export interface AuthStatus {
+  initialized: boolean;
+  registrationEnabled: boolean;
+  globalPushEnabled: boolean;
+  passkeyAllowed: boolean;
+  authenticated: boolean;
+  state: 'logged_out' | 'pending_totp' | 'pending_unlock' | 'unlocked' | string;
+  unlockReason?: 'passkey_no_prf' | 'admin_password_reset' | null | string;
+  user?: AuthUser | null;
 }
 
-export interface SyncPairedDevice {
-  deviceId: string;
-  label: string;
-  platform: string;
-  pairedAt: number;
-}
-
-export interface SyncOverview {
-  relay: SyncRelayStatus;
-  localDeviceId: string;
-  localDeviceLabel: string;
-  pairedDevices: SyncPairedDevice[];
-}
-
-export interface SyncInboxItem {
-  itemId: string;
-  msgId: string;
-  senderDeviceId: string;
-  senderLabel: string;
-  senderPlatform: string;
+export interface PasskeyItem {
+  id: string;
+  name: string;
+  hasPrf: boolean;
   createdAt: number;
-  expiresAt: number;
-  totalBytes: number;
-  profileCount: number;
-  profileNames: string[];
-  exportedAt: string;
-  bundleSchemaVersion?: number;
-  nodeCount?: number;
-  templateCount?: number;
-  outputCount?: number;
+  lastUsedAt: number;
 }
 
-export interface SyncReceivePreview {
-  previewId: string;
-  sourceDevice: string;
-  sourcePlatform: string;
-  exportedAt: string;
-  profileCount: number;
-  profileNames: string[];
-  bundleSchemaVersion?: number;
-  nodeCount?: number;
-  templateCount?: number;
-  outputCount?: number;
+export interface PushInboxItem {
+  id: string;
+  fromUsername: string;
+  kind: 'output' | 'nodes' | string;
+  title: string;
+  nodeCount: number;
+  hasOutput: boolean;
+  createdAt: number;
 }
 
-export interface SyncFlowSession {
-  sessionId: string;
-  purpose: 'pair' | 'oneshot' | 'direct' | 'receive' | string;
-  role: 'initiator' | 'responder' | string;
-  mode: number;
-  state: string;
-  pairUri?: string;
-  roomCode?: string;
-  expiresAt?: string;
+export interface AdminUserMeta {
+  id: string;
+  username: string;
+  role: 'admin' | 'user' | string;
+  isDisabled: boolean;
+  canPush: boolean;
+  totpEnabled: boolean;
+  passkeyCount: number;
+  vaultResetPending: boolean;
+  createdAt: number;
+  lastLoginAt: number;
 }
 
-export interface SyncFlowStatus {
-  sessionId: string;
-  purpose: string;
-  role: string;
-  mode: number;
-  state:
-    | 'waiting_peer'
-    | 'awaiting_sas_input'
-    | 'awaiting_sas_confirm'
-    | 'transferring'
-    | 'ready_preview'
-    | 'completed'
-    | 'error'
-    | 'cancelled'
-    | string;
-  pairUri?: string;
-  roomCode?: string;
-  expiresAt?: string;
-  sas?: string;
-  sasAttemptsRemaining?: number;
-  bytesDone?: number;
-  bytesTotal?: number;
-  message?: string;
-  pairedDevice?: SyncPairedDevice;
-  preview?: SyncReceivePreview;
-}
-
-export interface SyncDirectSendResult {
-  status: 'sent_spool' | 'suggest_pipe' | 'pipe_offer_ready' | string;
-  msgId?: string;
-  sessionId?: string;
-  pairUri?: string;
-  roomCode?: string;
-  expiresAt?: string;
-  message?: string;
-}
-
-export interface SyncImportSummary {
-  mode: 'merge' | 'overwrite' | string;
-  profilesAdded: number;
-  profilesUpdated: number;
-  totalProfiles: number;
-  nodesAdded?: number;
-  nodesUpdated?: number;
-  templatesAdded?: number;
-  templatesUpdated?: number;
-  outputsAdded?: number;
-  outputsUpdated?: number;
-}
-
-export interface SyncApplyResponse {
-  summary: SyncImportSummary;
-  snapshot: WorkspaceSnapshot;
-}
-
-export interface SyncTabProps {
-  snapshot: WorkspaceSnapshot;
-  onSnapshotUpdated: (next: WorkspaceSnapshot) => void;
-  onNotify: (msg: string, isError?: boolean) => void;
+export interface AdminOverview {
+  registrationEnabled: boolean;
+  globalPushEnabled: boolean;
+  users: AdminUserMeta[];
 }

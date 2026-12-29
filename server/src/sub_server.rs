@@ -16,8 +16,7 @@ pub struct ResolvedSubscription {
 }
 
 pub trait SubscriptionProvider: Send + Sync + 'static {
-    fn resolve_active(&self) -> Option<ResolvedSubscription>;
-    fn resolve_by_key(&self, key: &str) -> Option<ResolvedSubscription>;
+    fn resolve_by_token_and_key(&self, token: &str, key: &str) -> Option<ResolvedSubscription>;
 }
 
 #[derive(Clone)]
@@ -104,34 +103,27 @@ async fn handle_health() -> Response {
     with_cors((StatusCode::OK, "ok").into_response())
 }
 
-async fn handle_active(State(state): State<ServerAppState>) -> Response {
-    match state.provider.resolve_active() {
+async fn handle_token_active(
+    Path(token): Path<String>,
+    State(state): State<ServerAppState>,
+) -> Response {
+    match state.provider.resolve_by_token_and_key(&token, "active") {
         Some(sub) => build_yaml_response(sub),
-        None => with_cors((StatusCode::NOT_FOUND, "No active profile").into_response()),
+        None => with_cors((StatusCode::NOT_FOUND, "Not Found").into_response()),
     }
 }
 
-async fn handle_profile_by_id(
-    Path(raw_id): Path<String>,
+async fn handle_token_by_key(
+    Path((token, raw_key)): Path<(String, String)>,
     State(state): State<ServerAppState>,
 ) -> Response {
-    let decoded = percent_encoding::percent_decode_str(&raw_id)
+    let decoded_key = percent_encoding::percent_decode_str(&raw_key)
         .decode_utf8_lossy()
         .trim()
         .to_string();
-
-    if decoded == "active" || decoded == "active.yaml" || decoded == "active.yml" {
-        return match state.provider.resolve_active() {
-            Some(sub) => build_yaml_response(sub),
-            None => with_cors((StatusCode::NOT_FOUND, "No active profile").into_response()),
-        };
-    }
-
-    match state.provider.resolve_by_key(&decoded) {
+    match state.provider.resolve_by_token_and_key(&token, &decoded_key) {
         Some(sub) => build_yaml_response(sub),
-        None => with_cors(
-            (StatusCode::NOT_FOUND, format!("Profile not found: {decoded}")).into_response(),
-        ),
+        None => with_cors((StatusCode::NOT_FOUND, "Not Found").into_response()),
     }
 }
 
@@ -140,76 +132,8 @@ pub fn sub_routes(provider: Arc<dyn SubscriptionProvider>) -> Router {
     Router::new()
         .route("/health", get(handle_health))
         .route("/healthz", get(handle_health))
-        .route("/sub/active", get(handle_active))
-        .route("/sub/active.yaml", get(handle_active))
-        .route("/sub/:id", get(handle_profile_by_id))
+        .route("/sub/:token/active", get(handle_token_active))
+        .route("/sub/:token/active.yaml", get(handle_token_active))
+        .route("/sub/:token/:key", get(handle_token_by_key))
         .with_state(app_state)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use tokio::net::TcpListener;
-
-    struct DummyProvider;
-
-    impl SubscriptionProvider for DummyProvider {
-        fn resolve_active(&self) -> Option<ResolvedSubscription> {
-            Some(ResolvedSubscription {
-                profile_name: "主力配置".to_string(),
-                yaml_content: "mixed-port: 7890\nproxies: []\n".to_string(),
-                subscription_userinfo: String::new(),
-            })
-        }
-
-        fn resolve_by_key(&self, key: &str) -> Option<ResolvedSubscription> {
-            let stem = key.trim_end_matches(".yaml").trim_end_matches(".yml");
-            if stem == "prof_01" || stem == "主力配置" {
-                self.resolve_active()
-            } else {
-                None
-            }
-        }
-    }
-
-    #[tokio::test]
-    async fn test_sub_routes_active_and_by_id() {
-        let app = sub_routes(Arc::new(DummyProvider));
-        let listener = TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("bind ephemeral localhost port");
-        let addr = listener.local_addr().unwrap();
-        let handle = tokio::spawn(async move {
-            let _ = axum::serve(listener, app).await;
-        });
-
-        let client = reqwest::Client::builder().no_proxy().build().unwrap();
-        let base = format!("http://{addr}");
-        let active_resp = client
-            .get(format!("{base}/sub/active.yaml"))
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(
-            active_resp
-                .headers()
-                .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
-                .and_then(|v| v.to_str().ok()),
-            Some("*")
-        );
-        let active_body = active_resp.text().await.unwrap();
-        assert!(active_body.contains("mixed-port: 7890"));
-
-        let by_id_body = client
-            .get(format!("{base}/sub/prof_01.yaml"))
-            .send()
-            .await
-            .unwrap()
-            .text()
-            .await
-            .unwrap();
-        assert_eq!(by_id_body, active_body);
-
-        handle.abort();
-    }
 }
