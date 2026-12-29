@@ -101,7 +101,7 @@ export function EditNodeModal({
           udp,
           dialerProxy.trim() || null,
         );
-        const ok = await onSave({ ...patched, tags: cleanTags });
+        const ok = await onSave({ ...patched, id: node.id, tags: cleanTags });
         if (ok) onClose();
       } else {
         const parsed = await api.parseRawNodeYaml(rawYaml);

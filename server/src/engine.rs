@@ -3600,6 +3600,73 @@ pub fn add_nodes_to_workspace(
     added
 }
 
+pub fn cascade_rename_node_references(
+    workspace: &mut WorkspaceData,
+    old_id: &str,
+    old_name: &str,
+    new_id: &str,
+    new_name: &str,
+) {
+    for n in &mut workspace.nodes {
+        if n.dialer_proxy.as_deref() == Some(old_name) {
+            *n = update_node_basic_fields(
+                n,
+                &n.name,
+                &n.server,
+                n.port,
+                n.udp,
+                Some(new_name.to_string()),
+            );
+        }
+    }
+
+    let rewrite_groups = |groups: &mut [ProxyGroupEntry]| {
+        for g in groups {
+            if g.proxies.iter().any(|m| m.as_str() == old_name) {
+                let next_members: Vec<String> = g
+                    .proxies
+                    .iter()
+                    .map(|m| {
+                        if m.as_str() == old_name {
+                            new_name.to_string()
+                        } else {
+                            m.clone()
+                        }
+                    })
+                    .collect();
+                let mut rebuilt = build_proxy_group(
+                    Some(g.id.clone()),
+                    &g.name,
+                    &g.group_type,
+                    next_members,
+                    g.url.clone(),
+                    g.interval,
+                    Some(&g.raw_yaml),
+                    g.enabled,
+                );
+                rebuilt.include_all_nodes = g.include_all_nodes;
+                rebuilt.filter_regex = g.filter_regex.clone();
+                rebuilt.exclude_regex = g.exclude_regex.clone();
+                rebuilt.dialer_proxy_group = g.dialer_proxy_group.clone();
+                *g = rebuilt;
+            }
+        }
+    };
+
+    for tpl in &mut workspace.templates {
+        rewrite_groups(&mut tpl.proxy_groups);
+    }
+
+    for out in &mut workspace.outputs {
+        for nid in &mut out.selected_node_ids {
+            if nid.as_str() == old_id {
+                *nid = new_id.to_string();
+            }
+        }
+        rewrite_groups(&mut out.custom_groups);
+    }
+}
+
 pub fn rename_global_node_cascade(
     workspace: &mut WorkspaceData,
     node_id: &str,
@@ -3640,89 +3707,7 @@ pub fn rename_global_node_cascade(
     let new_id = updated_node.id.clone();
     workspace.nodes[idx] = updated_node.clone();
 
-    for n in &mut workspace.nodes {
-        if n.dialer_proxy.as_deref() == Some(old_name.as_str()) {
-            *n = update_node_basic_fields(
-                n,
-                &n.name,
-                &n.server,
-                n.port,
-                n.udp,
-                Some(clean_new.to_string()),
-            );
-        }
-    }
-
-    for tpl in &mut workspace.templates {
-        for g in &mut tpl.proxy_groups {
-            if g.proxies.iter().any(|m| m == &old_name) {
-                let next_members: Vec<String> = g
-                    .proxies
-                    .iter()
-                    .map(|m| {
-                        if m == &old_name {
-                            clean_new.to_string()
-                        } else {
-                            m.clone()
-                        }
-                    })
-                    .collect();
-                let mut rebuilt = build_proxy_group(
-                    Some(g.id.clone()),
-                    &g.name,
-                    &g.group_type,
-                    next_members,
-                    g.url.clone(),
-                    g.interval,
-                    Some(&g.raw_yaml),
-                    g.enabled,
-                );
-                rebuilt.include_all_nodes = g.include_all_nodes;
-                rebuilt.filter_regex = g.filter_regex.clone();
-                rebuilt.exclude_regex = g.exclude_regex.clone();
-                rebuilt.dialer_proxy_group = g.dialer_proxy_group.clone();
-                *g = rebuilt;
-            }
-        }
-    }
-
-    for out in &mut workspace.outputs {
-        for nid in &mut out.selected_node_ids {
-            if nid == node_id {
-                *nid = new_id.clone();
-            }
-        }
-        for g in &mut out.custom_groups {
-            if g.proxies.iter().any(|m| m == &old_name) {
-                let next_members: Vec<String> = g
-                    .proxies
-                    .iter()
-                    .map(|m| {
-                        if m == &old_name {
-                            clean_new.to_string()
-                        } else {
-                            m.clone()
-                        }
-                    })
-                    .collect();
-                let mut rebuilt = build_proxy_group(
-                    Some(g.id.clone()),
-                    &g.name,
-                    &g.group_type,
-                    next_members,
-                    g.url.clone(),
-                    g.interval,
-                    Some(&g.raw_yaml),
-                    g.enabled,
-                );
-                rebuilt.include_all_nodes = g.include_all_nodes;
-                rebuilt.filter_regex = g.filter_regex.clone();
-                rebuilt.exclude_regex = g.exclude_regex.clone();
-                rebuilt.dialer_proxy_group = g.dialer_proxy_group.clone();
-                *g = rebuilt;
-            }
-        }
-    }
+    cascade_rename_node_references(workspace, node_id, &old_name, &new_id, clean_new);
 
     Ok(updated_node)
 }

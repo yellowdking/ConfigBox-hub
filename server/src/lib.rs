@@ -697,6 +697,7 @@ impl AppRuntime {
                 .iter()
                 .position(|n| n.id == node.id)
                 .ok_or_else(|| "目标节点不存在".to_string())?;
+            let old_id = guard.workspace.nodes[idx].id.clone();
             let old_name = guard.workspace.nodes[idx].name.clone();
             let new_name = node.name.trim().to_string();
             if new_name.is_empty() {
@@ -713,47 +714,20 @@ impl AppRuntime {
                 return Err(format!("节点名称「{new_name}」已存在"));
             }
 
-            let mut updated = node.clone();
-            updated.id = engine::deterministic_node_id(&new_name);
+            let new_id = engine::deterministic_node_id(&new_name);
+            let mut updated = node;
+            updated.id = new_id.clone();
             updated.name = new_name.clone();
             guard.workspace.nodes[idx] = updated;
 
-            if old_name != new_name {
-                for n in &mut guard.workspace.nodes {
-                    if n.dialer_proxy.as_deref() == Some(old_name.as_str()) {
-                        *n = engine::update_node_basic_fields(
-                            n,
-                            &n.name,
-                            &n.server,
-                            n.port,
-                            n.udp,
-                            Some(new_name.clone()),
-                        );
-                    }
-                }
-                for tpl in &mut guard.workspace.templates {
-                    for g in &mut tpl.proxy_groups {
-                        for m in &mut g.proxies {
-                            if m == &old_name {
-                                *m = new_name.clone();
-                            }
-                        }
-                    }
-                }
-                for out in &mut guard.workspace.outputs {
-                    for nid in &mut out.selected_node_ids {
-                        if nid == &node.id {
-                            *nid = engine::deterministic_node_id(&new_name);
-                        }
-                    }
-                    for g in &mut out.custom_groups {
-                        for m in &mut g.proxies {
-                            if m == &old_name {
-                                *m = new_name.clone();
-                            }
-                        }
-                    }
-                }
+            if old_name != new_name || old_id != new_id {
+                engine::cascade_rename_node_references(
+                    &mut guard.workspace,
+                    &old_id,
+                    &old_name,
+                    &new_id,
+                    &new_name,
+                );
             }
 
             guard.save_workspace()?;
@@ -1234,14 +1208,16 @@ impl AppRuntime {
         if port == 0 {
             return Err("端口号无效".to_string());
         }
-        Ok(engine::update_node_basic_fields(
+        let mut patched = engine::update_node_basic_fields(
             &node,
             &name,
             &server,
             port,
             udp,
             dialer_proxy,
-        ))
+        );
+        patched.id = node.id;
+        Ok(patched)
     }
 
     pub async fn cmd_upsert_external_subscription(
@@ -2383,5 +2359,105 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
         let _ = std::fs::remove_dir_all(&tmp_dir2);
+    }
+
+    #[tokio::test]
+    async fn test_duplicate_node_edit_rename_preserves_lookup_and_cascades() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "configbox_dup_rename_{}",
+            Uuid::new_v4().simple()
+        ));
+        let rt = AppRuntime::with_storage(StorageManager::with_root(tmp_dir.clone(), true));
+
+        let uri = "vless://11111111-2222-3333-4444-555555555555@104.251.231.69:51924?security=tls#jplite";
+        rt.cmd_import_nodes_raw(uri.to_string(), vec!["手动输入".to_string()])
+            .await
+            .unwrap();
+        let snap = rt
+            .cmd_import_nodes_raw(uri.to_string(), vec!["手动输入".to_string()])
+            .await
+            .unwrap();
+        assert_eq!(snap.nodes.len(), 2);
+        assert_eq!(snap.nodes[0].name, "jplite");
+        assert_eq!(snap.nodes[1].name, "jplite (2)");
+
+        let dup_node = snap.nodes[1].clone();
+        {
+            let mut guard = rt.store.lock().unwrap();
+            guard.workspace.outputs[0]
+                .selected_node_ids
+                .push(dup_node.id.clone());
+            guard.workspace.outputs[0].custom_groups.push(
+                engine::build_proxy_group(
+                    None,
+                    "测试组",
+                    "select",
+                    vec![dup_node.name.clone()],
+                    None,
+                    None,
+                    None,
+                    true,
+                ),
+            );
+            guard.save_workspace().unwrap();
+        }
+
+        let patched = rt
+            .cmd_patch_node_raw_yaml(
+                dup_node.clone(),
+                "jplite (3)".to_string(),
+                dup_node.server.clone(),
+                dup_node.port,
+                dup_node.udp,
+                dup_node.dialer_proxy.clone(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(patched.id, dup_node.id);
+        assert_eq!(patched.name, "jplite (3)");
+
+        let updated_snap = rt.cmd_update_global_node(patched).await.unwrap();
+        assert_eq!(updated_snap.nodes.len(), 2);
+        assert_eq!(updated_snap.nodes[0].name, "jplite");
+        assert_eq!(updated_snap.nodes[1].name, "jplite (3)");
+        assert_eq!(
+            updated_snap.nodes[1].id,
+            engine::deterministic_node_id("jplite (3)")
+        );
+        assert!(updated_snap.nodes[1].raw_yaml.contains("jplite (3)"));
+        assert!(updated_snap.outputs[0]
+            .selected_node_ids
+            .contains(&engine::deterministic_node_id("jplite (3)")));
+        let group = updated_snap.outputs[0]
+            .custom_groups
+            .iter()
+            .find(|g| g.name == "测试组")
+            .unwrap();
+        assert!(group.proxies.contains(&"jplite (3)".to_string()));
+        assert!(group.raw_yaml.contains("jplite (3)"));
+
+        // Renaming to an existing node name must fail and must not overwrite the existing node
+        let renamed_node = updated_snap.nodes[1].clone();
+        let conflict_patched = rt
+            .cmd_patch_node_raw_yaml(
+                renamed_node.clone(),
+                "jplite".to_string(),
+                "198.51.100.99".to_string(),
+                8443,
+                renamed_node.udp,
+                None,
+            )
+            .await
+            .unwrap();
+        let err = rt.cmd_update_global_node(conflict_patched).await.unwrap_err();
+        assert!(err.contains("已存在"), "unexpected error: {err}");
+
+        let after_err = rt.build_snapshot().unwrap();
+        assert_eq!(after_err.nodes[0].name, "jplite");
+        assert_eq!(after_err.nodes[0].server, "104.251.231.69");
+        assert_eq!(after_err.nodes[0].port, 51924);
+        assert_eq!(after_err.nodes[1].name, "jplite (3)");
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }
