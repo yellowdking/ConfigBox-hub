@@ -41,6 +41,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
   const [totpSetup, setTotpSetup] = useState<{ secret: string; otpauthUrl: string } | null>(null);
   const [totpCode, setTotpCode] = useState('');
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
+  const [confirmDisableTotp, setConfirmDisableTotp] = useState(false);
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
 
   const [passkeys, setPasskeys] = useState<PasskeyItem[]>([]);
@@ -266,9 +267,17 @@ export const AccountView: React.FC<AccountViewProps> = ({
               <button
                 type="button"
                 onClick={() => void copyToClipboard(recoveryKey).then(() => onNotify('已复制'))}
+                title="复制"
                 className="h-7 w-7 rounded inline-flex items-center justify-center text-[#4C6366] hover:text-[#0F766E] shrink-0"
               >
                 <Copy className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setRecoveryKey(null)}
+                className="h-7 px-2 cb-btn-secondary text-[11.5px] shrink-0"
+              >
+                收起
               </button>
             </div>
           )}
@@ -305,19 +314,48 @@ export const AccountView: React.FC<AccountViewProps> = ({
 
       {/* 2FA */}
       <section className="cb-card p-4 space-y-3.5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[14.5px] font-semibold text-[#1B2C2E] inline-flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4 text-[#0F766E]" />
-            <span>两步验证</span>
-          </h2>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-[14.5px] font-semibold text-[#1B2C2E] inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-[#0F766E]" />
+              <span>两步验证</span>
+            </h2>
+            {user.totpEnabled && (
+              <span className="px-1.5 py-0.5 rounded cb-badge-emerald text-[11px] font-medium">
+                已开启
+              </span>
+            )}
+          </div>
           {user.totpEnabled ? (
-            <button
-              type="button"
-              onClick={() => void handleDisableTotp()}
-              className="h-8 px-3 cb-btn-secondary text-[12.5px] text-[#AA303B]"
-            >
-              关闭
-            </button>
+            confirmDisableTotp ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDisableTotp(false);
+                    void handleDisableTotp();
+                  }}
+                  className="h-8 px-2.5 rounded-lg bg-[#AA303B] text-white text-[12px] font-medium"
+                >
+                  确认关闭
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDisableTotp(false)}
+                  className="h-8 px-2.5 cb-btn-secondary text-[12px]"
+                >
+                  取消
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDisableTotp(true)}
+                className="h-8 px-3 cb-btn-secondary text-[12.5px] text-[#AA303B]"
+              >
+                关闭两步验证
+              </button>
+            )
           ) : !totpSetup ? (
             <button
               type="button"
@@ -358,18 +396,27 @@ export const AccountView: React.FC<AccountViewProps> = ({
 
         {backupCodes && (
           <div className="cb-panel p-3 space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-[12px] font-medium text-[#1B2C2E]">备用码</span>
-              <button
-                type="button"
-                onClick={() =>
-                  void copyToClipboard(backupCodes.join('\n')).then(() => onNotify('已复制'))
-                }
-                className="text-[12px] text-[#0F766E] inline-flex items-center gap-1"
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>复制全部</span>
-              </button>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void copyToClipboard(backupCodes.join('\n')).then(() => onNotify('已复制'))
+                  }
+                  className="text-[12px] text-[#0F766E] inline-flex items-center gap-1"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>复制全部</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBackupCodes(null)}
+                  className="h-6 px-2 cb-btn-secondary text-[11.5px]"
+                >
+                  收起
+                </button>
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-1.5 font-mono text-[12px] text-[#1B2C2E]">
               {backupCodes.map((c) => (
