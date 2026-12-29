@@ -506,7 +506,43 @@ impl TenantHub {
 
     pub fn cmd_update_global_node(&self, ctx: &TenantContext, node: ProxyNode) -> Result<WorkspaceSnapshot, String> {
         self.with_vault_mut(ctx, |vault| {
-            engine::update_global_node_cascade(&mut vault.workspace, node)
+            let idx = vault
+                .workspace
+                .nodes
+                .iter()
+                .position(|n| n.id == node.id)
+                .ok_or_else(|| "目标节点不存在".to_string())?;
+            let old_id = vault.workspace.nodes[idx].id.clone();
+            let old_name = vault.workspace.nodes[idx].name.clone();
+            let new_name = node.name.trim().to_string();
+            if new_name.is_empty() {
+                return Err("节点名称不能为空".to_string());
+            }
+            if new_name != old_name
+                && vault
+                    .workspace
+                    .nodes
+                    .iter()
+                    .enumerate()
+                    .any(|(i, n)| i != idx && n.name == new_name)
+            {
+                return Err(format!("节点名称「{new_name}」已存在"));
+            }
+            let new_id = engine::deterministic_node_id(&new_name);
+            let mut updated = node;
+            updated.id = new_id.clone();
+            updated.name = new_name.clone();
+            vault.workspace.nodes[idx] = updated;
+            if old_name != new_name || old_id != new_id {
+                engine::cascade_rename_node_references(
+                    &mut vault.workspace,
+                    &old_id,
+                    &old_name,
+                    &new_id,
+                    &new_name,
+                );
+            }
+            Ok(())
         })?;
         self.build_snapshot(ctx)
     }
