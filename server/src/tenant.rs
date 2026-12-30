@@ -291,8 +291,6 @@ impl TenantHub {
                 .find(|s| s.id == sid)
                 .map(|s| s.userinfo.clone())
                 .unwrap_or_default()
-        } else if ws.external_subscriptions.len() == 1 {
-            ws.external_subscriptions[0].userinfo.clone()
         } else {
             String::new()
         }
@@ -1479,4 +1477,52 @@ impl SubscriptionProvider for TenantHub {
 
 pub fn cleanup_runtime_tmp(data_root: &Path) {
     speedtest::cleanup_stale_helpers(data_root);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_resolve_userinfo_only_when_output_uses_that_subscription() {
+        let mut ws = WorkspaceData::default();
+        ws.external_subscriptions.push(ExternalSubscription {
+            id: "ext1".to_string(),
+            name: "AirportA".to_string(),
+            userinfo: "upload=1; download=2; total=100; expire=1800000000".to_string(),
+            ..Default::default()
+        });
+        ws.nodes.push(ProxyNode {
+            id: "n_custom".to_string(),
+            name: "CustomNode".to_string(),
+            source: NodeSource::Custom,
+            subscription_id: None,
+            ..Default::default()
+        });
+        ws.nodes.push(ProxyNode {
+            id: "n_ext".to_string(),
+            name: "AirportNode".to_string(),
+            source: NodeSource::Subscription,
+            subscription_id: Some("ext1".to_string()),
+            ..Default::default()
+        });
+
+        let custom_only_out = OutputSubscription {
+            id: "o1".to_string(),
+            name: "me".to_string(),
+            node_selection_mode: NodeSelectionMode::Manual,
+            selected_node_ids: vec!["n_custom".to_string()],
+            ..Default::default()
+        };
+        assert_eq!(TenantHub::resolve_userinfo(&ws, &custom_only_out), "");
+
+        let ext_out = OutputSubscription {
+            id: "o2".to_string(),
+            name: "airport".to_string(),
+            node_selection_mode: NodeSelectionMode::Manual,
+            selected_node_ids: vec!["n_ext".to_string()],
+            ..Default::default()
+        };
+        assert!(TenantHub::resolve_userinfo(&ws, &ext_out).contains("total=100"));
+    }
 }
