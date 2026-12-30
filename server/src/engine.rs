@@ -3844,6 +3844,238 @@ pub fn reorder_nodes_by_tag_order(workspace: &mut WorkspaceData, tag_order: &[St
     workspace.nodes = keyed.into_iter().map(|(_, _, n)| n).collect();
 }
 
+fn strip_dedupe_suffix(name: &str) -> Option<&str> {
+    let trimmed = name.trim();
+    let without_paren = trimmed.strip_suffix(')')?;
+    let open_idx = without_paren.rfind(" (")?;
+    let digits = &without_paren[open_idx + 2..];
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let num: usize = digits.parse().ok()?;
+    if num < 2 {
+        return None;
+    }
+    let base = without_paren[..open_idx].trim();
+    if base.is_empty() {
+        None
+    } else {
+        Some(base)
+    }
+}
+
+fn endpoint_key(node: &ProxyNode) -> (String, String, u16) {
+    (
+        node.proxy_type.to_ascii_lowercase(),
+        node.server.to_ascii_lowercase(),
+        node.port,
+    )
+}
+
+fn match_renamed_subscription_nodes(
+    removed_old: &[ProxyNode],
+    fresh_nodes: &[ProxyNode],
+    added_fresh_names: &HashSet<String>,
+) -> Vec<(ProxyNode, String)> {
+    if removed_old.is_empty() || fresh_nodes.is_empty() {
+        return Vec::new();
+    }
+
+    let fresh_names: HashSet<&str> = fresh_nodes.iter().map(|n| n.name.as_str()).collect();
+    let mut matches: Vec<(ProxyNode, String)> = Vec::new();
+    let mut matched_old_idx: HashSet<usize> = HashSet::new();
+    let mut claimed_added: HashSet<String> = HashSet::new();
+
+    // Pass 1a: collapse stale "Name (2)" references back to "Name"
+    for (idx, old) in removed_old.iter().enumerate() {
+        if let Some(base) = strip_dedupe_suffix(&old.name) {
+            if fresh_names.contains(base) {
+                matches.push((old.clone(), base.to_string()));
+                matched_old_idx.insert(idx);
+                if added_fresh_names.contains(base) {
+                    claimed_added.insert(base.to_string());
+                }
+            }
+        }
+    }
+
+    // Pass 1b: map "Name" to newly created "Name (2)" if present
+    for (idx, old) in removed_old.iter().enumerate() {
+        if matched_old_idx.contains(&idx) {
+            continue;
+        }
+        if let Some(target) = fresh_nodes.iter().find(|f| {
+            added_fresh_names.contains(&f.name)
+                && !claimed_added.contains(&f.name)
+                && strip_dedupe_suffix(&f.name) == Some(old.name.trim())
+        }) {
+            matches.push((old.clone(), target.name.clone()));
+            matched_old_idx.insert(idx);
+            claimed_added.insert(target.name.clone());
+        }
+    }
+
+    // Pass 2: unique (type, server, port) endpoint match
+    let mut old_ep_counts: HashMap<(String, String, u16), usize> = HashMap::new();
+    for (idx, old) in removed_old.iter().enumerate() {
+        if !matched_old_idx.contains(&idx) {
+            *old_ep_counts.entry(endpoint_key(old)).or_insert(0) += 1;
+        }
+    }
+    let mut fresh_ep_counts: HashMap<(String, String, u16), usize> = HashMap::new();
+    let mut fresh_by_ep: HashMap<(String, String, u16), &str> = HashMap::new();
+    for f in fresh_nodes {
+        if added_fresh_names.contains(&f.name) && !claimed_added.contains(&f.name) {
+            let key = endpoint_key(f);
+            *fresh_ep_counts.entry(key.clone()).or_insert(0) += 1;
+            fresh_by_ep.insert(key, f.name.as_str());
+        }
+    }
+    for (idx, old) in removed_old.iter().enumerate() {
+        if matched_old_idx.contains(&idx) {
+            continue;
+        }
+        let key = endpoint_key(old);
+        if old_ep_counts.get(&key).copied() == Some(1)
+            && fresh_ep_counts.get(&key).copied() == Some(1)
+        {
+            if let Some(&target_name) = fresh_by_ep.get(&key) {
+                if !claimed_added.contains(target_name) {
+                    matches.push((old.clone(), target_name.to_string()));
+                    matched_old_idx.insert(idx);
+                    claimed_added.insert(target_name.to_string());
+                }
+            }
+        }
+    }
+
+    // Pass 3: unique 1-for-1 replacement within the same subscription
+    let remaining_old: Vec<usize> = (0..removed_old.len())
+        .filter(|idx| !matched_old_idx.contains(idx))
+        .collect();
+    let remaining_fresh: Vec<&str> = fresh_nodes
+        .iter()
+        .filter(|f| added_fresh_names.contains(&f.name) && !claimed_added.contains(&f.name))
+        .map(|f| f.name.as_str())
+        .collect();
+    if remaining_old.len() == 1 && remaining_fresh.len() == 1 {
+        matches.push((
+            removed_old[remaining_old[0]].clone(),
+            remaining_fresh[0].to_string(),
+        ));
+    }
+
+    matches
+}
+
+fn rewrite_workspace_node_refs_on_sub_sync(
+    workspace: &mut WorkspaceData,
+    remaps: &[(ProxyNode, ProxyNode)],
+    truly_removed: &[ProxyNode],
+) {
+    let remap_id_by_old_id: HashMap<&str, &str> = remaps
+        .iter()
+        .map(|(old, new)| (old.id.as_str(), new.id.as_str()))
+        .collect();
+    let remap_id_by_old_name: HashMap<&str, &str> = remaps
+        .iter()
+        .map(|(old, new)| (old.name.as_str(), new.id.as_str()))
+        .collect();
+    let remap_name_by_old_name: HashMap<&str, &str> = remaps
+        .iter()
+        .filter(|(old, new)| old.name != new.name)
+        .map(|(old, new)| (old.name.as_str(), new.name.as_str()))
+        .collect();
+    let removed_ids: HashSet<&str> = truly_removed.iter().map(|n| n.id.as_str()).collect();
+    let removed_names: HashSet<&str> = truly_removed.iter().map(|n| n.name.as_str()).collect();
+
+    if !remap_name_by_old_name.is_empty() || !removed_names.is_empty() {
+        for n in &mut workspace.nodes {
+            let dp = match n.dialer_proxy.as_deref().map(str::trim) {
+                Some(d) if !d.is_empty() => d.to_string(),
+                _ => continue,
+            };
+            if let Some(&new_name) = remap_name_by_old_name.get(dp.as_str()) {
+                let next_dp = if new_name == n.name {
+                    None
+                } else {
+                    Some(new_name.to_string())
+                };
+                *n = update_node_basic_fields(n, &n.name, &n.server, n.port, n.udp, next_dp);
+            } else if removed_names.contains(dp.as_str()) {
+                *n = update_node_basic_fields(n, &n.name, &n.server, n.port, n.udp, None);
+            }
+        }
+    }
+
+    let rewrite_groups = |groups: &mut [ProxyGroupEntry]| {
+        if remap_name_by_old_name.is_empty() && removed_names.is_empty() {
+            return;
+        }
+        for g in groups {
+            let mapped: Vec<String> = g
+                .proxies
+                .iter()
+                .filter_map(|m| {
+                    if let Some(&new_name) = remap_name_by_old_name.get(m.as_str()) {
+                        if new_name == g.name {
+                            None
+                        } else {
+                            Some(new_name.to_string())
+                        }
+                    } else if removed_names.contains(m.as_str()) {
+                        None
+                    } else {
+                        Some(m.clone())
+                    }
+                })
+                .collect();
+            let next_members = distinct_strings(mapped.iter());
+            if next_members != g.proxies {
+                let mut rebuilt = build_proxy_group(
+                    Some(g.id.clone()),
+                    &g.name,
+                    &g.group_type,
+                    next_members,
+                    g.url.clone(),
+                    g.interval,
+                    Some(&g.raw_yaml),
+                    g.enabled,
+                );
+                rebuilt.include_all_nodes = g.include_all_nodes;
+                rebuilt.filter_regex = g.filter_regex.clone();
+                rebuilt.exclude_regex = g.exclude_regex.clone();
+                rebuilt.dialer_proxy_group = g.dialer_proxy_group.clone();
+                *g = rebuilt;
+            }
+        }
+    };
+
+    for tpl in &mut workspace.templates {
+        rewrite_groups(&mut tpl.proxy_groups);
+    }
+
+    for out in &mut workspace.outputs {
+        let mapped_ids: Vec<String> = out
+            .selected_node_ids
+            .iter()
+            .filter_map(|id| {
+                if let Some(&new_id) = remap_id_by_old_id.get(id.as_str()) {
+                    Some(new_id.to_string())
+                } else if let Some(&new_id) = remap_id_by_old_name.get(id.as_str()) {
+                    Some(new_id.to_string())
+                } else if removed_ids.contains(id.as_str()) || removed_names.contains(id.as_str()) {
+                    None
+                } else {
+                    Some(id.clone())
+                }
+            })
+            .collect();
+        out.selected_node_ids = distinct_strings(mapped_ids.iter());
+        rewrite_groups(&mut out.custom_groups);
+    }
+}
+
 pub fn apply_external_subscription(
     workspace: &mut WorkspaceData,
     sub: &ExternalSubscription,
@@ -3854,6 +4086,7 @@ pub fn apply_external_subscription(
     } else {
         sub.id.trim().to_string()
     };
+    let clean_url = sub.url.trim();
     let effective_tag = if !sub.tag.trim().is_empty() {
         sub.tag.trim().to_string()
     } else if !sub.name.trim().is_empty() {
@@ -3863,35 +4096,74 @@ pub fn apply_external_subscription(
     };
 
     let (parsed_nodes, _) = parse_subscription_nodes(raw_content, Some(&sub_id), &sub.name_prefix)?;
-
-    let old_sub_nodes: Vec<ProxyNode> = workspace
-        .nodes
+    let parsed_names: HashSet<String> = parsed_nodes.iter().map(|n| n.name.clone()).collect();
+    let parsed_endpoints: HashSet<(String, String, String, u16)> = parsed_nodes
         .iter()
-        .filter(|n| n.subscription_id.as_deref() == Some(sub_id.as_str()))
-        .cloned()
-        .collect();
-    let old_names: HashSet<String> = old_sub_nodes.iter().map(|n| n.name.clone()).collect();
-    let saved_dialer_by_name: HashMap<String, String> = old_sub_nodes
-        .iter()
-        .filter_map(|n| {
-            let d = n.dialer_proxy.as_deref()?.trim();
-            if d.is_empty() {
-                None
-            } else {
-                Some((n.name.clone(), d.to_string()))
-            }
+        .map(|n| {
+            (
+                n.name.clone(),
+                n.proxy_type.to_ascii_lowercase(),
+                n.server.to_ascii_lowercase(),
+                n.port,
+            )
         })
         .collect();
 
-    let preserved_other: Vec<ProxyNode> = workspace
+    let mut owned_sub_ids: HashSet<String> = HashSet::new();
+    owned_sub_ids.insert(sub_id.clone());
+    let mut old_sub_tags: HashSet<String> = HashSet::new();
+    let mut live_sub_ids: HashSet<String> = HashSet::new();
+    for s in &workspace.external_subscriptions {
+        live_sub_ids.insert(s.id.clone());
+        let same_url = !clean_url.is_empty() && s.url.trim() == clean_url;
+        if s.id == sub_id || same_url {
+            owned_sub_ids.insert(s.id.clone());
+            if !s.tag.trim().is_empty() {
+                old_sub_tags.insert(s.tag.trim().to_string());
+            }
+            if !s.name.trim().is_empty() {
+                old_sub_tags.insert(s.name.trim().to_string());
+            }
+        }
+    }
+
+    let mut existing_order: HashMap<String, usize> = workspace
         .nodes
         .iter()
-        .filter(|n| n.subscription_id.as_deref() != Some(sub_id.as_str()))
-        .cloned()
+        .enumerate()
+        .map(|(idx, n)| (n.name.clone(), idx))
         .collect();
+
+    let mut old_sub_nodes: Vec<ProxyNode> = Vec::new();
+    let mut preserved_other: Vec<ProxyNode> = Vec::new();
+    for n in &workspace.nodes {
+        let is_owned = n
+            .subscription_id
+            .as_deref()
+            .map(|sid| owned_sub_ids.contains(sid))
+            .unwrap_or(false);
+        let is_orphaned_sub_node = n.source == NodeSource::Subscription
+            && n.subscription_id
+                .as_deref()
+                .map(|sid| !live_sub_ids.contains(sid))
+                .unwrap_or(true)
+            && parsed_names.contains(&n.name);
+        let is_exact_unowned_copy = n.subscription_id.is_none()
+            && parsed_endpoints.contains(&(
+                n.name.clone(),
+                n.proxy_type.to_ascii_lowercase(),
+                n.server.to_ascii_lowercase(),
+                n.port,
+            ));
+        if is_owned || is_orphaned_sub_node || is_exact_unowned_copy {
+            old_sub_nodes.push(n.clone());
+        } else {
+            preserved_other.push(n.clone());
+        }
+    }
+
     let mut reserved_names: HashSet<String> =
         preserved_other.iter().map(|n| n.name.clone()).collect();
-
     let mut fresh_nodes: Vec<ProxyNode> = Vec::with_capacity(parsed_nodes.len());
     for candidate in &parsed_nodes {
         let mut unique = ensure_unique_node_name(candidate, &reserved_names);
@@ -3899,36 +4171,107 @@ pub fn apply_external_subscription(
         unique.subscription_id = Some(sub_id.clone());
         unique.source = NodeSource::Subscription;
         unique.tags = vec![effective_tag.clone()];
-        if let Some(dp) = saved_dialer_by_name.get(&unique.name) {
-            if !dp.is_empty() && dp != &unique.name {
-                unique = update_node_basic_fields(
-                    &unique,
-                    &unique.name,
-                    &unique.server,
-                    unique.port,
-                    unique.udp,
-                    Some(dp.clone()),
-                );
-            }
-        }
         fresh_nodes.push(unique);
     }
 
+    let mut old_by_name: HashMap<String, ProxyNode> = HashMap::new();
+    for n in &old_sub_nodes {
+        old_by_name.entry(n.name.clone()).or_insert_with(|| n.clone());
+    }
+    let old_names: HashSet<String> = old_by_name.keys().cloned().collect();
     let fresh_names: HashSet<String> = fresh_nodes.iter().map(|n| n.name.clone()).collect();
-    let added_count = fresh_names.difference(&old_names).count();
-    let removed_ids: Vec<String> = old_sub_nodes
+
+    let removed_old: Vec<ProxyNode> = old_sub_nodes
         .iter()
         .filter(|n| !fresh_names.contains(&n.name))
-        .map(|n| n.id.clone())
+        .cloned()
         .collect();
-    let removed_count = removed_ids.len();
+    let added_fresh_names: HashSet<String> = fresh_names.difference(&old_names).cloned().collect();
 
-    let existing_order: HashMap<String, usize> = workspace
-        .nodes
+    let rename_matches =
+        match_renamed_subscription_nodes(&removed_old, &fresh_nodes, &added_fresh_names);
+    let remapped_old_ids: HashSet<String> = rename_matches
         .iter()
-        .enumerate()
-        .map(|(idx, n)| (n.name.clone(), idx))
+        .map(|(old, _)| old.id.clone())
         .collect();
+    let mut donor_by_target: HashMap<String, ProxyNode> = HashMap::new();
+    for (old, target_name) in &rename_matches {
+        donor_by_target
+            .entry(target_name.clone())
+            .or_insert_with(|| old.clone());
+    }
+    let rename_targets: HashSet<String> = rename_matches
+        .iter()
+        .map(|(_, target)| target.clone())
+        .collect();
+
+    let truly_removed: Vec<ProxyNode> = removed_old
+        .into_iter()
+        .filter(|n| !remapped_old_ids.contains(&n.id))
+        .collect();
+
+    for fresh in &mut fresh_nodes {
+        if let Some(old_node) = old_by_name
+            .get(&fresh.name)
+            .or_else(|| donor_by_target.get(&fresh.name))
+        {
+            let mut combined_tags = vec![effective_tag.clone()];
+            combined_tags.extend(
+                old_node
+                    .tags
+                    .iter()
+                    .filter(|t| !old_sub_tags.contains(t.trim()))
+                    .cloned(),
+            );
+            fresh.tags = normalize_tags(&combined_tags);
+
+            if let Some(dp) = old_node
+                .dialer_proxy
+                .as_deref()
+                .map(str::trim)
+                .filter(|d| !d.is_empty() && *d != fresh.name)
+            {
+                *fresh = update_node_basic_fields(
+                    fresh,
+                    &fresh.name,
+                    &fresh.server,
+                    fresh.port,
+                    fresh.udp,
+                    Some(dp.to_string()),
+                );
+            }
+
+            if !existing_order.contains_key(&fresh.name) {
+                if let Some(&old_idx) = existing_order.get(&old_node.name) {
+                    existing_order.insert(fresh.name.clone(), old_idx);
+                }
+            }
+        }
+    }
+
+    let fresh_by_name: HashMap<String, ProxyNode> = fresh_nodes
+        .iter()
+        .map(|n| (n.name.clone(), n.clone()))
+        .collect();
+    let mut remaps: Vec<(ProxyNode, ProxyNode)> = Vec::new();
+    for old in &old_sub_nodes {
+        if let Some(fresh) = fresh_by_name.get(&old.name) {
+            if old.id != fresh.id {
+                remaps.push((old.clone(), fresh.clone()));
+            }
+        }
+    }
+    for (old, target_name) in &rename_matches {
+        if let Some(fresh) = fresh_by_name.get(target_name) {
+            remaps.push((old.clone(), fresh.clone()));
+        }
+    }
+
+    let added_count = fresh_nodes
+        .iter()
+        .filter(|n| !old_names.contains(&n.name) && !rename_targets.contains(&n.name))
+        .count();
+    let removed_count = truly_removed.len();
 
     let mut merged: Vec<ProxyNode> = Vec::with_capacity(preserved_other.len() + fresh_nodes.len());
     merged.extend(preserved_other);
@@ -3936,18 +4279,34 @@ pub fn apply_external_subscription(
     merged.sort_by_key(|n| existing_order.get(&n.name).copied().unwrap_or(usize::MAX));
     workspace.nodes = merged;
 
-    if !removed_ids.is_empty() {
-        let removed_name_set: HashSet<String> = old_names.difference(&fresh_names).cloned().collect();
-        for tpl in &mut workspace.templates {
-            for g in &mut tpl.proxy_groups {
-                g.proxies.retain(|m| !removed_name_set.contains(m));
-            }
+    if !remaps.is_empty() || !truly_removed.is_empty() {
+        rewrite_workspace_node_refs_on_sub_sync(workspace, &remaps, &truly_removed);
+    }
+
+    for old_tag in &old_sub_tags {
+        if old_tag == &effective_tag {
+            continue;
         }
-        for out in &mut workspace.outputs {
-            out.selected_node_ids
-                .retain(|id| !removed_ids.contains(id));
-            for g in &mut out.custom_groups {
-                g.proxies.retain(|m| !removed_name_set.contains(m));
+        let still_used = workspace
+            .nodes
+            .iter()
+            .any(|n| n.tags.iter().any(|t| t.trim() == old_tag));
+        if !still_used {
+            for out in &mut workspace.outputs {
+                if out.selected_tags.iter().any(|t| t.trim() == old_tag) {
+                    let next_tags: Vec<String> = out
+                        .selected_tags
+                        .iter()
+                        .map(|t| {
+                            if t.trim() == old_tag {
+                                effective_tag.clone()
+                            } else {
+                                t.clone()
+                            }
+                        })
+                        .collect();
+                    out.selected_tags = normalize_tags(&next_tags);
+                }
             }
         }
     }
@@ -3956,8 +4315,11 @@ pub fn apply_external_subscription(
     saved_sub.id = sub_id.clone();
     saved_sub.tag = effective_tag;
     saved_sub.last_updated_at = now_millis();
-    saved_sub.node_count = fresh_names.len();
+    saved_sub.node_count = fresh_by_name.len();
 
+    workspace
+        .external_subscriptions
+        .retain(|s| s.id == sub_id || !owned_sub_ids.contains(&s.id));
     if let Some(slot) = workspace
         .external_subscriptions
         .iter_mut()
@@ -5276,5 +5638,310 @@ rules:
         assert!(nas_pos < openai_direct_pos);
         assert!(!yaml.contains("DOMAIN-SUFFIX,openai.com,🤖 AI"));
         assert!(!yaml.contains("disabled.test"));
+    }
+
+    #[test]
+    fn test_external_sub_refresh_updates_active_config_in_place_without_duplicates() {
+        let mut ws = default_workspace_data();
+        let sub_v1 = ExternalSubscription {
+            id: "sub_a".to_string(),
+            name: "机场A".to_string(),
+            url: "https://example.com/sub.yaml".to_string(),
+            name_prefix: String::new(),
+            tag: "机场A".to_string(),
+            last_updated_at: 0,
+            node_count: 0,
+            userinfo: String::new(),
+        };
+        let raw_v1 = r#"proxies:
+  - name: "HK-01"
+    type: trojan
+    server: old.hk.example.com
+    port: 443
+    password: old-password
+    udp: true
+"#;
+        let (total, added, removed) = apply_external_subscription(&mut ws, &sub_v1, raw_v1).unwrap();
+        assert_eq!((total, added, removed), (1, 1, 0));
+
+        // Add a custom tag and dialer-proxy on HK-01, and bind it into active output config
+        ws.nodes[0].tags.push("常用".to_string());
+        ws.nodes[0] = update_node_basic_fields(
+            &ws.nodes[0],
+            &ws.nodes[0].name,
+            &ws.nodes[0].server,
+            ws.nodes[0].port,
+            ws.nodes[0].udp,
+            Some("Entry-Relay".to_string()),
+        );
+        let hk_id = ws.nodes[0].id.clone();
+        ws.outputs[0].node_selection_mode = NodeSelectionMode::Manual;
+        ws.outputs[0].selected_node_ids = vec![hk_id.clone()];
+        ws.outputs[0].group_mode = GroupOrchestrationMode::Board;
+        ws.outputs[0].custom_groups = vec![build_proxy_group(
+            None,
+            "🚀 节点选择",
+            "select",
+            vec!["HK-01".to_string(), "DIRECT".to_string()],
+            None,
+            None,
+            None,
+            true,
+        )];
+
+        // 1. Refresh with updated server, port, password while name stays the same
+        let raw_v2 = r#"proxies:
+  - name: "HK-01"
+    type: trojan
+    server: new.hk.example.com
+    port: 8443
+    password: new-password
+    udp: true
+"#;
+        let (total2, added2, removed2) =
+            apply_external_subscription(&mut ws, &sub_v1, raw_v2).unwrap();
+        assert_eq!((total2, added2, removed2), (1, 0, 0));
+        assert_eq!(ws.nodes.len(), 1);
+        assert_eq!(ws.nodes[0].server, "new.hk.example.com");
+        assert_eq!(ws.nodes[0].port, 8443);
+        assert_eq!(ws.nodes[0].dialer_proxy.as_deref(), Some("Entry-Relay"));
+        assert!(ws.nodes[0].tags.contains(&"机场A".to_string()));
+        assert!(ws.nodes[0].tags.contains(&"常用".to_string()));
+
+        let compiled_v2 =
+            compile_output_subscription_with_templates(&ws.outputs[0], &ws.templates, &ws.nodes);
+        assert!(compiled_v2.contains("new.hk.example.com"));
+        assert!(compiled_v2.contains("8443"));
+        assert!(compiled_v2.contains("new-password"));
+        assert!(!compiled_v2.contains("old.hk.example.com"));
+        assert!(!compiled_v2.contains("old-password"));
+
+        // 2. Consolidate pre-existing duplicate sub (same URL, different id) and "HK-01 (2)" refs
+        let mut dup_node = ws.nodes[0].clone();
+        dup_node.name = "HK-01 (2)".to_string();
+        dup_node.id = deterministic_node_id("HK-01 (2)");
+        dup_node.subscription_id = Some("sub_dup".to_string());
+        dup_node.server = "stale.dup.example.com".to_string();
+        let dup_id = dup_node.id.clone();
+        ws.nodes.push(dup_node);
+        ws.external_subscriptions.push(ExternalSubscription {
+            id: "sub_dup".to_string(),
+            name: "机场A-重复".to_string(),
+            url: "https://example.com/sub.yaml".to_string(),
+            name_prefix: String::new(),
+            tag: "机场A-重复".to_string(),
+            last_updated_at: 0,
+            node_count: 1,
+            userinfo: String::new(),
+        });
+        ws.outputs[0].selected_node_ids = vec![dup_id];
+        ws.outputs[0].custom_groups[0].proxies = vec!["HK-01 (2)".to_string(), "DIRECT".to_string()];
+
+        let raw_v3 = r#"proxies:
+  - name: "HK-01"
+    type: trojan
+    server: latest.hk.example.com
+    port: 9443
+    password: latest-password
+    udp: true
+"#;
+        let sub_v3 = ExternalSubscription {
+            id: "sub_canonical".to_string(),
+            ..sub_v1.clone()
+        };
+        apply_external_subscription(&mut ws, &sub_v3, raw_v3).unwrap();
+        assert_eq!(ws.external_subscriptions.len(), 1);
+        assert_eq!(ws.external_subscriptions[0].id, "sub_canonical");
+        assert_eq!(ws.nodes.len(), 1);
+        assert_eq!(ws.nodes[0].name, "HK-01");
+        assert_eq!(ws.nodes[0].server, "latest.hk.example.com");
+        assert_eq!(ws.outputs[0].selected_node_ids, vec![ws.nodes[0].id.clone()]);
+        assert_eq!(
+            ws.outputs[0].custom_groups[0].proxies,
+            vec!["HK-01".to_string(), "DIRECT".to_string()]
+        );
+
+        // 3. Adopt orphaned NodeSource::Subscription node (subscription_id: None) instead of adding (2)
+        ws.external_subscriptions.clear();
+        ws.nodes[0].subscription_id = None;
+        ws.nodes[0].source = NodeSource::Subscription;
+        ws.nodes[0].server = "orphan.example.com".to_string();
+        let sub_adopt = ExternalSubscription {
+            id: "sub_new".to_string(),
+            name: "机场A".to_string(),
+            url: "https://example.com/sub.yaml".to_string(),
+            name_prefix: String::new(),
+            tag: "机场A".to_string(),
+            last_updated_at: 0,
+            node_count: 0,
+            userinfo: String::new(),
+        };
+        apply_external_subscription(&mut ws, &sub_adopt, raw_v3).unwrap();
+        assert_eq!(ws.nodes.len(), 1);
+        assert_eq!(ws.nodes[0].name, "HK-01");
+        assert_eq!(ws.nodes[0].server, "latest.hk.example.com");
+        assert_eq!(ws.nodes[0].subscription_id.as_deref(), Some("sub_new"));
+    }
+
+    #[test]
+    fn test_external_sub_refresh_cascades_renamed_and_replaced_nodes_and_tag_change() {
+        let mut ws = default_workspace_data();
+        let sub = ExternalSubscription {
+            id: "sub_r".to_string(),
+            name: "单节点订阅".to_string(),
+            url: "https://example.com/one.yaml".to_string(),
+            name_prefix: String::new(),
+            tag: "旧标签".to_string(),
+            last_updated_at: 0,
+            node_count: 0,
+            userinfo: String::new(),
+        };
+        let raw_one_v1 = r#"proxies:
+  - name: "Sub-Old"
+    type: trojan
+    server: one-old.example.com
+    port: 443
+    password: p1
+    udp: true
+"#;
+        apply_external_subscription(&mut ws, &sub, raw_one_v1).unwrap();
+        ws.nodes[0].tags.push("自建备注".to_string());
+        let old_id = ws.nodes[0].id.clone();
+
+        // Another node uses Sub-Old as dialer_proxy
+        ws.nodes.push(ProxyNode {
+            id: deterministic_node_id("Exit-Home"),
+            name: "Exit-Home".to_string(),
+            proxy_type: "socks5".to_string(),
+            server: "198.51.100.20".to_string(),
+            port: 1080,
+            udp: true,
+            dialer_proxy: Some("Sub-Old".to_string()),
+            source: NodeSource::Custom,
+            subscription_id: None,
+            raw_yaml: "name: Exit-Home\ntype: socks5\nserver: 198.51.100.20\nport: 1080\nudp: true\ndialer-proxy: Sub-Old\n".to_string(),
+            ..Default::default()
+        });
+
+        ws.templates[0].proxy_groups.push(build_proxy_group(
+            None,
+            "Tpl-Grp",
+            "select",
+            vec!["Sub-Old".to_string(), "DIRECT".to_string()],
+            None,
+            None,
+            None,
+            true,
+        ));
+        ws.outputs[0].node_selection_mode = NodeSelectionMode::Manual;
+        ws.outputs[0].selected_node_ids = vec![old_id];
+        ws.outputs[0].selected_tags = vec!["旧标签".to_string()];
+        ws.outputs[0].group_mode = GroupOrchestrationMode::Board;
+        ws.outputs[0].custom_groups = vec![build_proxy_group(
+            None,
+            "🚀 节点选择",
+            "select",
+            vec!["Sub-Old".to_string(), "DIRECT".to_string()],
+            None,
+            None,
+            None,
+            true,
+        )];
+
+        // 1. 1-for-1 replacement where name, server, port, AND subscription tag all change
+        let sub_tag_renamed = ExternalSubscription {
+            tag: "新标签".to_string(),
+            ..sub.clone()
+        };
+        let raw_one_v2 = r#"proxies:
+  - name: "Sub-New"
+    type: trojan
+    server: one-new.example.com
+    port: 8443
+    password: p2
+    udp: true
+"#;
+        let (total, added, removed) =
+            apply_external_subscription(&mut ws, &sub_tag_renamed, raw_one_v2).unwrap();
+        assert_eq!((total, added, removed), (1, 0, 0));
+
+        let new_node = ws.nodes.iter().find(|n| n.name == "Sub-New").unwrap();
+        assert!(!ws.nodes.iter().any(|n| n.name == "Sub-Old"));
+        assert_eq!(new_node.server, "one-new.example.com");
+        assert!(new_node.tags.contains(&"新标签".to_string()));
+        assert!(new_node.tags.contains(&"自建备注".to_string()));
+        assert!(!new_node.tags.contains(&"旧标签".to_string()));
+
+        assert_eq!(ws.outputs[0].selected_node_ids, vec![new_node.id.clone()]);
+        assert_eq!(ws.outputs[0].selected_tags, vec!["新标签".to_string()]);
+        assert!(ws.outputs[0].custom_groups[0]
+            .proxies
+            .contains(&"Sub-New".to_string()));
+        assert!(ws.outputs[0].custom_groups[0]
+            .raw_yaml
+            .contains("Sub-New"));
+        assert!(!ws.outputs[0].custom_groups[0]
+            .raw_yaml
+            .contains("Sub-Old"));
+
+        let tpl_grp = ws.templates[0]
+            .proxy_groups
+            .iter()
+            .find(|g| g.name == "Tpl-Grp")
+            .unwrap();
+        assert!(tpl_grp.proxies.contains(&"Sub-New".to_string()));
+        assert!(tpl_grp.raw_yaml.contains("Sub-New"));
+
+        let exit_node = ws.nodes.iter().find(|n| n.name == "Exit-Home").unwrap();
+        assert_eq!(exit_node.dialer_proxy.as_deref(), Some("Sub-New"));
+
+        // 2. Multi-node subscription: endpoint rename cascades while genuinely removed node drops
+        let raw_multi_v1 = r#"proxies:
+  - name: "Node-A"
+    type: trojan
+    server: a.example.com
+    port: 443
+    password: pa
+  - name: "Node-B"
+    type: trojan
+    server: b.example.com
+    port: 443
+    password: pb
+"#;
+        apply_external_subscription(&mut ws, &sub_tag_renamed, raw_multi_v1).unwrap();
+        let raw_multi_v2 = r#"proxies:
+  - name: "Node-A-Renamed"
+    type: trojan
+    server: a.example.com
+    port: 443
+    password: pa
+  - name: "Node-C"
+    type: trojan
+    server: c.example.com
+    port: 443
+    password: pc
+  - name: "Node-D"
+    type: trojan
+    server: d.example.com
+    port: 443
+    password: pd
+"#;
+        ws.outputs[0].custom_groups[0].proxies = vec![
+            "Node-A".to_string(),
+            "Node-B".to_string(),
+            "DIRECT".to_string(),
+        ];
+        let (tm, am, rm) =
+            apply_external_subscription(&mut ws, &sub_tag_renamed, raw_multi_v2).unwrap();
+        assert_eq!((tm, am, rm), (3, 2, 1));
+        assert!(ws.outputs[0].custom_groups[0]
+            .proxies
+            .contains(&"Node-A-Renamed".to_string()));
+        assert!(!ws.outputs[0].custom_groups[0]
+            .proxies
+            .contains(&"Node-A".to_string()));
+        assert!(!ws.outputs[0].custom_groups[0]
+            .proxies
+            .contains(&"Node-B".to_string()));
     }
 }
