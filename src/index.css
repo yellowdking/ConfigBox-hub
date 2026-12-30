@@ -809,22 +809,22 @@ html.dark .cb-badge-rose {
 @keyframes cbExitFade {
   from {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
   to {
     opacity: 0;
-    transform: translate3d(0, -14px, 0) scale(0.988);
+    transform: translate3d(0, -14px, 0);
   }
 }
 
 @keyframes cbExitZoom {
   from {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
   to {
     opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.968);
+    transform: translate3d(0, 16px, 0);
   }
 }
 
@@ -853,22 +853,22 @@ html.dark .cb-badge-rose {
 @keyframes cbViewEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 22px, 0) scale(0.988);
+    transform: translate3d(0, 18px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes cbZoomEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 20px, 0) scale(0.968);
+    transform: translate3d(0, 22px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -887,17 +887,6 @@ html.dark .cb-badge-rose {
   from {
     opacity: 0;
     transform: translate3d(-34px, 0, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes cbStaggerReveal {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 16px, 0);
   }
   to {
     opacity: 1;
@@ -927,50 +916,53 @@ html.dark .cb-badge-rose {
   }
 }
 
-@layer components {
+/* Kept outside @layer components so Tailwind never purges dynamic motion classes */
 .cb-motion-stage {
-  will-change: opacity, transform;
+  position: relative;
 }
 
 .cb-motion-exiting-fade {
-  animation: cbExitFade 300ms cubic-bezier(0.4, 0, 0.4, 1) forwards;
+  will-change: opacity, transform;
+  animation: cbExitFade 280ms cubic-bezier(0.4, 0, 0.4, 1) forwards;
   pointer-events: none;
 }
 
 .cb-motion-exiting-zoom {
-  animation: cbExitZoom 320ms cubic-bezier(0.4, 0, 0.4, 1) forwards;
+  will-change: opacity, transform;
+  animation: cbExitZoom 300ms cubic-bezier(0.4, 0, 0.4, 1) forwards;
   pointer-events: none;
 }
 
 .cb-motion-exiting-forward {
-  animation: cbExitForward 240ms cubic-bezier(0.4, 0, 0.4, 1) forwards;
+  will-change: opacity, transform;
+  animation: cbExitForward 220ms cubic-bezier(0.4, 0, 0.4, 1) forwards;
   pointer-events: none;
 }
 
 .cb-motion-exiting-backward {
-  animation: cbExitBackward 240ms cubic-bezier(0.4, 0, 0.4, 1) forwards;
+  will-change: opacity, transform;
+  animation: cbExitBackward 220ms cubic-bezier(0.4, 0, 0.4, 1) forwards;
   pointer-events: none;
 }
 
 .cb-motion-enter-fade {
-  animation: cbViewEnter 520ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  will-change: opacity, transform;
+  animation: cbViewEnter 480ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
 .cb-motion-enter-zoom {
-  animation: cbZoomEnter 560ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  will-change: opacity, transform;
+  animation: cbZoomEnter 520ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
 .cb-motion-enter-forward {
-  animation: cbStepForwardEnter 440ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  will-change: opacity, transform;
+  animation: cbStepForwardEnter 400ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
 .cb-motion-enter-backward {
-  animation: cbStepBackwardEnter 440ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
-}
-
-.cb-stagger-item {
-  animation: cbStaggerReveal 520ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
-  animation-delay: calc(var(--cb-stagger, 0) * 55ms);
+  will-change: opacity, transform;
+  animation: cbStepBackwardEnter 400ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
 .cb-popover-in {
@@ -1000,7 +992,6 @@ html.dark .cb-badge-rose {
   overflow: hidden;
   min-height: 0;
 }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .cb-orb,
@@ -1015,7 +1006,6 @@ html.dark .cb-badge-rose {
   .cb-motion-enter-zoom,
   .cb-motion-enter-forward,
   .cb-motion-enter-backward,
-  .cb-stagger-item,
   .cb-popover-in,
   .cb-toast-in,
   .cb-collapse-grid,

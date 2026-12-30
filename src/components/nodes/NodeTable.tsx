@@ -111,7 +111,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
     <div
       ref={setNodeRef}
       style={style}
-      className={`group rounded-2xl border backdrop-blur-md transition-all ${
+      className={`group rounded-2xl border transition-all ${
         isSelected
           ? 'bg-accentSoft border-accent shadow-[0_4px_16px_rgba(238,140,86,0.16)]'
           : 'bg-surface border-line hover:border-lineStrong shadow-[0_4px_16px_rgba(28,22,16,0.032)] dark:shadow-[0_6px_18px_rgba(0,0,0,0.3)]'
