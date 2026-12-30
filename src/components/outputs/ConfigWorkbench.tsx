@@ -712,7 +712,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
             <button
               type="button"
               onClick={requestClose}
-              className="h-9 px-3 cb-btn-secondary text-[13.5px] font-medium inline-flex items-center gap-1 shrink-0"
+              className="h-[42px] sm:h-9 px-3 cb-btn-secondary text-[13.5px] font-medium inline-flex items-center gap-1 shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>返回</span>
@@ -771,7 +771,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
             type="button"
             disabled={saving}
             onClick={() => void persistDraft(false)}
-            className="h-9 px-4 cb-btn-primary text-[13.5px] font-semibold inline-flex items-center gap-1.5 shrink-0"
+            className="h-[42px] sm:h-9 px-4 cb-btn-primary text-[13.5px] font-semibold inline-flex items-center gap-1.5 shrink-0"
           >
             {isDirty && (
               <span className="w-2 h-2 rounded-full bg-accent shrink-0" />

@@ -160,8 +160,10 @@ html.dark {
   }
 }
 
+@layer components {
 .tabular-nums {
   font-variant-numeric: tabular-nums lining-nums;
+}
 }
 
 /* ==========================================================================
@@ -306,6 +308,7 @@ html.dark .cb-stars-near {
    Liquid Glass Surfaces & Chrome
    ========================================================================== */
 
+@layer components {
 .cb-topbar {
   background-color: rgba(253, 251, 248, 0.74);
   backdrop-filter: blur(28px) saturate(1.55);
@@ -792,6 +795,7 @@ html.dark .cb-badge-rose {
   color: #f8a2a6;
   border-color: rgba(244, 118, 124, 0.28);
 }
+}
 
 /* ==========================================================================
    Choreographed Motion System
@@ -919,6 +923,7 @@ html.dark .cb-badge-rose {
   }
 }
 
+@layer components {
 .cb-motion-stage {
   will-change: opacity, transform;
 }
@@ -990,6 +995,7 @@ html.dark .cb-badge-rose {
 .cb-collapse-inner {
   overflow: hidden;
   min-height: 0;
+}
 }
 
 @media (prefers-reduced-motion: reduce) {

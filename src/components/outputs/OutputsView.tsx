@@ -224,7 +224,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
           </button>
 
           {snapshot.subEnabled && activeUrl && (
-            <div className="cb-panel h-10 px-3.5 inline-flex items-center gap-2 min-w-0 flex-1 sm:flex-initial sm:max-w-[500px]">
+            <div className="cb-panel h-10 px-3.5 flex items-center gap-2 min-w-0 w-full sm:w-auto sm:flex-1 sm:max-w-[500px] order-last sm:order-none">
               <span className="font-mono text-[13px] text-muted truncate select-all min-w-0 flex-1">
                 {activeUrl}
               </span>
@@ -502,75 +502,73 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
                   </div>
                 ) : (
                   <>
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setWorkbenchState({
+                          output: out,
+                          step: groupNames.length > 0 ? 2 : 0,
+                        })
+                      }
+                      className="order-1 h-10 px-4 cb-btn-primary text-[14px] font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <Layers className="w-4 h-4" />
+                      <span>编排配置</span>
+                    </button>
+
+                    <div className="order-3 sm:order-2 cb-action-dock w-full sm:w-auto gap-1 sm:gap-0.5">
                       <button
                         type="button"
-                        onClick={() =>
-                          setWorkbenchState({
-                            output: out,
-                            step: groupNames.length > 0 ? 2 : 0,
-                          })
-                        }
-                        className="h-10 px-4 cb-btn-primary text-[14px] font-semibold inline-flex items-center gap-1.5"
+                        onClick={() => void handleCopyUrl(subUrl, out.id)}
+                        className="cb-dock-btn h-8 px-2.5 sm:px-3 text-[13px] font-medium inline-flex items-center gap-1.5"
                       >
-                        <Layers className="w-4 h-4" />
-                        <span>编排配置</span>
-                      </button>
-
-                      <div className="cb-action-dock gap-0.5">
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyUrl(subUrl, out.id)}
-                          className="cb-dock-btn h-8 px-3 text-[13px] font-medium inline-flex items-center gap-1.5"
-                        >
-                          {copiedKey === out.id ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-500" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                          <span>{copiedKey === out.id ? '已复制' : '复制链接'}</span>
-                        </button>
-                        <span className="h-4 w-px bg-line shrink-0" />
-                        <button
-                          type="button"
-                          onClick={() => setQrTarget({ name: out.name, url: subUrl })}
-                          className="cb-dock-btn h-8 px-3 text-[13px] font-medium inline-flex items-center gap-1.5"
-                        >
-                          <QrCode className="w-3.5 h-3.5" />
-                          <span>二维码</span>
-                        </button>
-                        {snapshot.subEnabled && (
-                          <>
-                            <span className="h-4 w-px bg-line shrink-0" />
-                            <button
-                              type="button"
-                              onClick={() => void onOpenClashImport(subUrl)}
-                              className="cb-dock-btn h-8 px-3 text-[13px] font-medium inline-flex items-center gap-1.5"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5 text-accent" />
-                              <span>导入 Clash</span>
-                            </button>
-                          </>
+                        {copiedKey === out.id ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-500" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
                         )}
-                        <span className="h-4 w-px bg-line shrink-0" />
-                        <button
-                          type="button"
-                          onClick={() => setYamlOutput(out)}
-                          className="cb-dock-btn h-8 px-3 text-[13px] font-medium inline-flex items-center gap-1.5"
-                        >
-                          <FileCode2 className="w-3.5 h-3.5" />
-                          <span>YAML</span>
-                        </button>
-                        <span className="h-4 w-px bg-line shrink-0" />
-                        <button
-                          type="button"
-                          onClick={() => setCloneSource(out)}
-                          className="cb-dock-btn h-8 px-3 text-[13px] font-medium inline-flex items-center gap-1.5"
-                        >
-                          <CopyPlus className="w-3.5 h-3.5" />
-                          <span>克隆</span>
-                        </button>
-                      </div>
+                        <span>{copiedKey === out.id ? '已复制' : '复制链接'}</span>
+                      </button>
+                      <span className="hidden sm:inline-block h-4 w-px bg-line shrink-0" />
+                      <button
+                        type="button"
+                        onClick={() => setQrTarget({ name: out.name, url: subUrl })}
+                        className="cb-dock-btn h-8 px-2.5 sm:px-3 text-[13px] font-medium inline-flex items-center gap-1.5"
+                      >
+                        <QrCode className="w-3.5 h-3.5" />
+                        <span>二维码</span>
+                      </button>
+                      {snapshot.subEnabled && (
+                        <>
+                          <span className="hidden sm:inline-block h-4 w-px bg-line shrink-0" />
+                          <button
+                            type="button"
+                            onClick={() => void onOpenClashImport(subUrl)}
+                            className="cb-dock-btn h-8 px-2.5 sm:px-3 text-[13px] font-medium inline-flex items-center gap-1.5"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5 text-accent" />
+                            <span>导入 Clash</span>
+                          </button>
+                        </>
+                      )}
+                      <span className="hidden sm:inline-block h-4 w-px bg-line shrink-0" />
+                      <button
+                        type="button"
+                        onClick={() => setYamlOutput(out)}
+                        className="cb-dock-btn h-8 px-2.5 sm:px-3 text-[13px] font-medium inline-flex items-center gap-1.5"
+                      >
+                        <FileCode2 className="w-3.5 h-3.5" />
+                        <span>YAML</span>
+                      </button>
+                      <span className="hidden sm:inline-block h-4 w-px bg-line shrink-0" />
+                      <button
+                        type="button"
+                        onClick={() => setCloneSource(out)}
+                        className="cb-dock-btn h-8 px-2.5 sm:px-3 text-[13px] font-medium inline-flex items-center gap-1.5"
+                      >
+                        <CopyPlus className="w-3.5 h-3.5" />
+                        <span>克隆</span>
+                      </button>
                     </div>
 
                     <button
@@ -582,7 +580,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
                           ? '至少保留一个配置'
                           : '删除配置'
                       }
-                      className="h-9 px-3 rounded-xl text-[13px] font-medium text-subtle hover:text-danger hover:bg-dangerSoft disabled:opacity-35 disabled:pointer-events-none inline-flex items-center gap-1.5 transition-colors"
+                      className="order-2 sm:order-3 sm:ml-auto h-9 px-3 rounded-xl text-[13px] font-medium text-subtle hover:text-danger hover:bg-dangerSoft disabled:opacity-35 disabled:pointer-events-none inline-flex items-center gap-1.5 transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                       <span>删除</span>

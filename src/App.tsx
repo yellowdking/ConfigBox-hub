@@ -1191,22 +1191,11 @@ export function App() {
                   : 'text-muted active:bg-hover font-medium border border-transparent'
               }`}
             >
-              <span className="relative inline-flex items-center justify-center">
-                <Icon
-                  className={`w-5 h-5 ${
-                    isSelected ? 'text-accent' : 'text-subtle'
-                  }`}
-                />
-                {typeof item.count === 'number' && (
-                  <span
-                    className={`ml-1 font-mono text-[11.5px] font-semibold tabular-nums ${
-                      isSelected ? 'text-accentInk' : 'text-subtle'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                )}
-              </span>
+              <Icon
+                className={`w-5 h-5 ${
+                  isSelected ? 'text-accent' : 'text-subtle'
+                }`}
+              />
               <span className="text-[12px] leading-none">{item.label}</span>
             </button>
           );
