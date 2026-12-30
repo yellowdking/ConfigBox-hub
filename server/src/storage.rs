@@ -167,9 +167,6 @@ impl StorageManager {
         if let Ok(raw) = fs::read_to_string(&ws_path) {
             if let Ok(mut parsed) = serde_json::from_str::<WorkspaceData>(&raw) {
                 parsed.schema_version = 2;
-                if parsed.templates.is_empty() {
-                    parsed.templates = engine::default_starter_templates();
-                }
                 if parsed.outputs.is_empty() {
                     let defaults = engine::default_workspace_data();
                     parsed.outputs = defaults.outputs;
