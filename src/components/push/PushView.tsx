@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Loader2, RefreshCw, Send, Trash2 } from 'lucide-react';
+import { Download, Loader2, RefreshCw, Search, Send, Trash2 } from 'lucide-react';
 import { authApi } from '../../authApi';
 import { formatError } from '../../api';
+import { SpotlightCard } from '../common/Motion';
 import type { AuthUser, PushInboxItem, WorkspaceSnapshot } from '../../types';
 
 export interface PushViewProps {
@@ -30,6 +31,7 @@ export const PushView: React.FC<PushViewProps> = ({
   );
   const [includeNodes, setIncludeNodes] = useState(true);
   const [selectedNodeIds, setSelectedNodeIds] = useState<Set<string>>(new Set());
+  const [nodeSearch, setNodeSearch] = useState('');
   const [sending, setSending] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -43,9 +45,19 @@ export const PushView: React.FC<PushViewProps> = ({
   }, [selectedOutputId, snapshot.activeOutputId, snapshot.outputs]);
 
   const canSend = globalPushEnabled && user.canPush;
+  const filteredNodes = useMemo(() => {
+    const q = nodeSearch.trim().toLowerCase();
+    if (!q) return snapshot.nodes;
+    return snapshot.nodes.filter((n) =>
+      `${n.name} ${n.type} ${n.tags.join(' ')}`.toLowerCase().includes(q),
+    );
+  }, [snapshot.nodes, nodeSearch]);
+
   const allNodesSelected = useMemo(
-    () => snapshot.nodes.length > 0 && selectedNodeIds.size === snapshot.nodes.length,
-    [snapshot.nodes.length, selectedNodeIds.size],
+    () =>
+      filteredNodes.length > 0 &&
+      filteredNodes.every((n) => selectedNodeIds.has(n.id)),
+    [filteredNodes, selectedNodeIds],
   );
 
   const toggleNode = (id: string) => {
@@ -106,25 +118,25 @@ export const PushView: React.FC<PushViewProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {/* Send card */}
-      <section className="cb-card p-4 space-y-3.5">
+      <SpotlightCard staggerIndex={0} className="cb-card p-5 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-[14.5px] font-semibold text-[#1B2C2E]">发送</h2>
+          <h2 className="text-[16px] font-semibold text-ink">发送</h2>
           {!globalPushEnabled ? (
-            <span className="px-2 py-0.5 rounded cb-badge-rose text-[11.5px] font-medium">
+            <span className="px-2.5 py-0.5 rounded-md cb-badge-rose text-[12.5px] font-medium">
               已关闭
             </span>
           ) : !user.canPush ? (
-            <span className="px-2 py-0.5 rounded cb-badge-amber text-[11.5px] font-medium">
+            <span className="px-2.5 py-0.5 rounded-md cb-badge-amber text-[12.5px] font-medium">
               未开启权限
             </span>
           ) : null}
         </div>
 
-        <form onSubmit={handleSend} className="space-y-3">
+        <form onSubmit={handleSend} className="space-y-3.5">
           <div>
-            <label className="block text-[12px] font-medium text-[#4C6366] mb-1">
+            <label className="block text-[13px] font-medium text-muted mb-1.5">
               接收用户名
             </label>
             <input
@@ -133,18 +145,16 @@ export const PushView: React.FC<PushViewProps> = ({
               value={toUsername}
               onChange={(e) => setToUsername(e.target.value)}
               placeholder="输入对方用户名"
-              className="cb-input w-full h-9 px-3 text-[13px] disabled:opacity-50"
+              className="cb-input w-full h-10 px-3.5 text-[14px] disabled:opacity-50"
             />
           </div>
 
-          <div className="inline-flex p-1 rounded-lg bg-[#DCE5E4] border border-[#C4D2D0]">
+          <div className="cb-pill-group">
             <button
               type="button"
               onClick={() => setKind('output')}
-              className={`px-3 py-1 rounded-md text-[12.5px] font-medium ${
-                kind === 'output'
-                  ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm'
-                  : 'text-[#4C6366]'
+              className={`cb-pill-tab px-4 py-1.5 text-[13.5px] ${
+                kind === 'output' ? 'cb-pill-tab-active' : ''
               }`}
             >
               配置
@@ -152,10 +162,8 @@ export const PushView: React.FC<PushViewProps> = ({
             <button
               type="button"
               onClick={() => setKind('nodes')}
-              className={`px-3 py-1 rounded-md text-[12.5px] font-medium ${
-                kind === 'nodes'
-                  ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm'
-                  : 'text-[#4C6366]'
+              className={`cb-pill-tab px-4 py-1.5 text-[13.5px] ${
+                kind === 'nodes' ? 'cb-pill-tab-active' : ''
               }`}
             >
               节点
@@ -163,12 +171,12 @@ export const PushView: React.FC<PushViewProps> = ({
           </div>
 
           {kind === 'output' ? (
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               <select
                 disabled={!canSend}
                 value={selectedOutputId}
                 onChange={(e) => setSelectedOutputId(e.target.value)}
-                className="cb-input w-full h-9 px-2.5 text-[13px] disabled:opacity-50"
+                className="cb-input w-full h-10 px-3 text-[14px] disabled:opacity-50"
               >
                 {snapshot.outputs.map((out) => (
                   <option key={out.id} value={out.id}>
@@ -176,60 +184,76 @@ export const PushView: React.FC<PushViewProps> = ({
                   </option>
                 ))}
               </select>
-              <label className="inline-flex items-center gap-2 text-[13px] text-[#1B2C2E] cursor-pointer">
+              <label className="inline-flex items-center gap-2.5 text-[14px] text-ink cursor-pointer">
                 <input
                   type="checkbox"
                   disabled={!canSend}
                   checked={includeNodes}
                   onChange={(e) => setIncludeNodes(e.target.checked)}
-                  className="w-4 h-4 accent-[#0F766E]"
+                  className="w-[18px] h-[18px] accent-accent"
                 />
                 <span>同时包含节点</span>
               </label>
             </div>
           ) : (
-            <div className="cb-panel p-2.5 space-y-2 max-h-[260px] overflow-y-auto">
+            <div className="cb-panel p-3 space-y-2.5">
+              <div className="relative">
+                <Search className="w-4 h-4 text-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={nodeSearch}
+                  onChange={(e) => setNodeSearch(e.target.value)}
+                  placeholder="搜索节点"
+                  className="cb-input w-full h-9 pl-9 pr-3 text-[13.5px]"
+                />
+              </div>
               <div className="flex items-center justify-between px-1">
-                <span className="text-[12px] text-[#4C6366]">
+                <span className="text-[13px] text-muted">
                   已选 {selectedNodeIds.size}/{snapshot.nodes.length}
                 </span>
                 <button
                   type="button"
                   onClick={() =>
-                    setSelectedNodeIds(
-                      allNodesSelected
-                        ? new Set()
-                        : new Set(snapshot.nodes.map((n) => n.id)),
-                    )
+                    setSelectedNodeIds((prev) => {
+                      const next = new Set(prev);
+                      if (allNodesSelected) {
+                        filteredNodes.forEach((n) => next.delete(n.id));
+                      } else {
+                        filteredNodes.forEach((n) => next.add(n.id));
+                      }
+                      return next;
+                    })
                   }
-                  className="text-[12px] text-[#0F766E] font-medium"
+                  className="text-[13px] text-accent font-semibold"
                 >
-                  {allNodesSelected ? '清空' : '全选'}
+                  {allNodesSelected ? '取消当前' : '全选当前'}
                 </button>
               </div>
-              {snapshot.nodes.length === 0 ? (
-                <div className="py-4 text-center text-[12.5px] text-[#6F8588]">
-                  暂无节点
-                </div>
-              ) : (
-                snapshot.nodes.map((node) => (
-                  <label
-                    key={node.id}
-                    className="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-[#DCE5E4]/60 cursor-pointer text-[12.5px]"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedNodeIds.has(node.id)}
-                      onChange={() => toggleNode(node.id)}
-                      className="w-4 h-4 accent-[#0F766E] shrink-0"
-                    />
-                    <span className="truncate flex-1">{node.name}</span>
-                    <span className="text-[11px] font-mono text-[#6F8588] shrink-0">
-                      {node.type}
-                    </span>
-                  </label>
-                ))
-              )}
+              <div className="max-h-[340px] overflow-y-auto space-y-1 pr-0.5">
+                {filteredNodes.length === 0 ? (
+                  <div className="py-6 text-center text-[13.5px] text-subtle">
+                    {snapshot.nodes.length === 0 ? '暂无节点' : '无匹配节点'}
+                  </div>
+                ) : (
+                  filteredNodes.map((node) => (
+                    <label
+                      key={node.id}
+                      className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-soft/60 cursor-pointer text-[13.5px]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedNodeIds.has(node.id)}
+                        onChange={() => toggleNode(node.id)}
+                        className="w-[18px] h-[18px] accent-accent shrink-0"
+                      />
+                      <span className="truncate flex-1">{node.name}</span>
+                      <span className="text-[12px] font-mono text-subtle shrink-0">
+                        {node.type}
+                      </span>
+                    </label>
+                  ))
+                )}
+              </div>
             </div>
           )}
 
@@ -241,48 +265,48 @@ export const PushView: React.FC<PushViewProps> = ({
               !toUsername.trim() ||
               (kind === 'output' ? !selectedOutputId : selectedNodeIds.size === 0)
             }
-            className="w-full h-9 cb-btn-primary text-[13px] font-semibold inline-flex items-center justify-center gap-1.5"
+            className="w-full h-10 cb-btn-primary text-[14px] font-semibold inline-flex items-center justify-center gap-2"
           >
-            {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+            {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
             <span>发送</span>
           </button>
         </form>
-      </section>
+      </SpotlightCard>
 
       {/* Inbox card */}
-      <section className="cb-card p-4 space-y-3.5">
+      <SpotlightCard staggerIndex={1} className="cb-card p-5 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-[14.5px] font-semibold text-[#1B2C2E]">
+          <h2 className="text-[16px] font-semibold text-ink">
             收件箱 ({inbox.length})
           </h2>
           <button
             type="button"
             onClick={() => void onRefreshInbox()}
-            className="h-7 px-2.5 cb-btn-secondary text-[12px] inline-flex items-center gap-1"
+            className="h-9 px-3.5 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
+            <RefreshCw className="w-4 h-4" />
             <span>刷新</span>
           </button>
         </div>
 
         {inbox.length === 0 ? (
-          <div className="cb-panel py-10 text-center text-[13px] text-[#6F8588]">
+          <div className="cb-panel py-12 text-center text-[14px] text-subtle">
             暂无内容
           </div>
         ) : (
           <div className="space-y-2.5">
             {inbox.map((item) => (
-              <div key={item.id} className="cb-panel p-3 flex items-center justify-between gap-3">
+              <div key={item.id} className="cb-panel p-3.5 flex items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="px-1.5 py-0.5 rounded cb-badge-jade text-[11px] font-medium shrink-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="px-2 py-0.5 rounded-md cb-badge-jade text-[12px] font-medium shrink-0">
                       {item.hasOutput ? '配置' : '节点'}
                     </span>
-                    <span className="text-[13.5px] font-semibold text-[#1B2C2E] truncate">
+                    <span className="text-[14.5px] font-semibold text-ink truncate">
                       {item.title}
                     </span>
                   </div>
-                  <div className="text-[12px] text-[#6F8588] mt-1">
+                  <div className="text-[13px] text-subtle mt-1">
                     来自 {item.fromUsername} · {item.nodeCount} 节点
                   </div>
                 </div>
@@ -291,9 +315,9 @@ export const PushView: React.FC<PushViewProps> = ({
                     type="button"
                     disabled={busyId === item.id}
                     onClick={() => void handleImport(item.id)}
-                    className="h-8 px-2.5 cb-btn-primary text-[12px] font-medium inline-flex items-center gap-1"
+                    className="h-9 px-3.5 cb-btn-primary text-[13px] font-semibold inline-flex items-center gap-1.5"
                   >
-                    <Download className="w-3.5 h-3.5" />
+                    <Download className="w-4 h-4" />
                     <span>导入</span>
                   </button>
                   <button
@@ -301,16 +325,16 @@ export const PushView: React.FC<PushViewProps> = ({
                     disabled={busyId === item.id}
                     onClick={() => void handleDismiss(item.id)}
                     title="删除"
-                    className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[#6F8588] hover:text-[#AA303B] hover:bg-[#F4DFE0]"
+                    className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-subtle hover:text-danger hover:bg-dangerSoft"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>
             ))}
           </div>
         )}
-      </section>
+      </SpotlightCard>
     </div>
   );
 };

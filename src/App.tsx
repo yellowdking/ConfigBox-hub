@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   closeEventSource,
   listenEvent as listen,
@@ -8,8 +8,10 @@ import {
   FileCode2,
   Globe,
   Inbox,
+  Moon,
   Shield,
   Share2,
+  Sun,
   User,
   type LucideIcon,
 } from 'lucide-react';
@@ -29,6 +31,8 @@ import type {
   WorkspaceSnapshot,
 } from './types';
 import { ModalShell } from './components/common/ModalShell';
+import { AmbientCanvas } from './components/common/AmbientCanvas';
+import { AnimatedSwitch } from './components/common/Motion';
 import { OutputsView } from './components/outputs/OutputsView';
 import { NodesView } from './components/nodes/NodesView';
 import { AuthView } from './components/auth/AuthView';
@@ -39,27 +43,27 @@ import { AdminView } from './components/admin/AdminView';
 const IceJadeLogo: React.FC = () => (
   <svg
     viewBox="0 0 28 28"
-    className="w-[26px] h-[26px] shrink-0"
+    className="w-8 h-8 shrink-0"
     aria-hidden="true"
   >
     <polygon
       points="14,2 25,8.2 14,14.4 3,8.2"
-      fill="#D4E8E5"
-      stroke="#0F766E"
+      fill="#FFF5EA"
+      stroke="#E38652"
       strokeWidth="1.2"
       strokeLinejoin="round"
     />
     <polygon
       points="3,8.2 14,14.4 14,26 3,19.8"
-      fill="#9AC4BD"
-      stroke="#0F766E"
+      fill="#F0945E"
+      stroke="#DC7B46"
       strokeWidth="1.2"
       strokeLinejoin="round"
     />
     <polygon
       points="25,8.2 14,14.4 14,26 25,19.8"
-      fill="#0F766E"
-      stroke="#0B5E58"
+      fill="#292524"
+      stroke="#44403C"
       strokeWidth="1.2"
       strokeLinejoin="round"
     />
@@ -146,12 +150,114 @@ interface ActiveSpeedtestRun {
   cancelled: boolean;
 }
 
+const DesktopNavRail: React.FC<{
+  items: Array<{
+    key: AppModule;
+    label: string;
+    icon: LucideIcon;
+    count?: number;
+  }>;
+  activeTab: AppModule;
+  onSelect: (tab: AppModule) => void;
+}> = ({ items, activeTab, onSelect }) => {
+  const navBtnRefs = useRef<Partial<Record<AppModule, HTMLButtonElement | null>>>({});
+  const [navPill, setNavPill] = useState<{ top: number; height: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const updatePill = () => {
+      const btn = navBtnRefs.current[activeTab];
+      if (!btn) return;
+      setNavPill({ top: btn.offsetTop, height: btn.offsetHeight });
+    };
+    updatePill();
+    window.addEventListener('resize', updatePill);
+    return () => window.removeEventListener('resize', updatePill);
+  }, [activeTab, items.length]);
+
+  return (
+    <aside className="hidden md:flex w-[212px] shrink-0 cb-sidebar px-3 py-4 flex-col select-none">
+      <div className="relative flex flex-col gap-1.5">
+        {navPill && (
+          <div
+            aria-hidden="true"
+            className="cb-glide-pill pointer-events-none absolute left-0 right-0 rounded-2xl z-0"
+            style={{
+              transform: `translate3d(0, ${navPill.top}px, 0)`,
+              height: `${navPill.height}px`,
+            }}
+          >
+            <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-accent" />
+          </div>
+        )}
+        {items.map((item) => {
+          const Icon = item.icon;
+          const isSelected = activeTab === item.key;
+          return (
+            <button
+              key={item.key}
+              ref={(el) => {
+                navBtnRefs.current[item.key] = el;
+              }}
+              type="button"
+              onClick={() => onSelect(item.key)}
+              className={`relative z-10 w-full h-11 px-3.5 rounded-2xl flex items-center justify-between text-[15px] transition-colors duration-200 ${
+                isSelected
+                  ? 'text-ink font-semibold'
+                  : 'text-muted hover:text-ink hover:bg-hover font-medium'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Icon
+                  className={`w-[18px] h-[18px] transition-colors duration-200 ${
+                    isSelected ? 'text-accent' : 'text-subtle'
+                  }`}
+                />
+                <span>{item.label}</span>
+              </span>
+              {typeof item.count === 'number' && (
+                <span
+                  className={`font-mono text-[12px] font-semibold tabular-nums px-2 py-0.5 rounded-full transition-colors duration-200 ${
+                    isSelected
+                      ? 'bg-accentSoft text-accentInk'
+                      : 'bg-soft text-muted'
+                  }`}
+                >
+                  {item.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </aside>
+  );
+};
+
 export function App() {
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
   const [inbox, setInbox] = useState<PushInboxItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<AppModule>('outputs');
+  const [isDark, setIsDark] = useState<boolean>(() =>
+    typeof document !== 'undefined' &&
+    document.documentElement.classList.contains('dark'),
+  );
+
+  const toggleTheme = useCallback(() => {
+    setIsDark((prev) => {
+      const next = !prev;
+      document.documentElement.classList.toggle('dark', next);
+      try {
+        localStorage.setItem('cb_theme', next ? 'dark' : 'light');
+      } catch {
+        // ignore
+      }
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', next ? '#0e0d0c' : '#faf8f4');
+      return next;
+    });
+  }, []);
 
   const [latencies, setLatencies] = useState<Record<string, LatencyState>>({});
   const [testingLatency, setTestingLatency] = useState(false);
@@ -230,23 +336,47 @@ export function App() {
   }, [notify]);
 
   const handleAuthenticated = useCallback(async () => {
-    setLoading(true);
-    const st = await refreshAuthStatus();
-    if (st?.authenticated) {
-      await Promise.all([refreshSnapshot(), refreshInbox()]);
-    } else {
+    try {
+      const st = await authApi.status();
+      if (st.authenticated && st.user) {
+        const [snap, inboxRes] = await Promise.all([
+          api.getSnapshot(),
+          authApi.listInbox().catch(() => ({ items: [] as PushInboxItem[] })),
+        ]);
+        setSnapshot(snap);
+        setInbox(inboxRes.items);
+        setAuthStatus(st);
+        setLoading(false);
+      } else {
+        closeEventSource();
+        setSnapshot(null);
+        setInbox([]);
+        setAuthStatus(st);
+        setLoading(false);
+      }
+    } catch (err) {
+      notify(formatError(err), true);
       setLoading(false);
     }
-  }, [refreshAuthStatus, refreshInbox, refreshSnapshot]);
+  }, [notify]);
 
   const handleLogout = useCallback(async () => {
     await authApi.logout().catch(() => undefined);
     closeEventSource();
+    try {
+      const st = await authApi.status();
+      setAuthStatus(st);
+    } catch {
+      setAuthStatus((prev) =>
+        prev
+          ? { ...prev, authenticated: false, state: 'logged_out', user: null }
+          : prev,
+      );
+    }
     setSnapshot(null);
     setInbox([]);
     setActiveTab('outputs');
-    await refreshAuthStatus();
-  }, [refreshAuthStatus]);
+  }, []);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -627,181 +757,196 @@ export function App() {
     };
   }, []);
 
-  if (!authStatus) {
-    return (
-      <div className="h-[100dvh] w-screen flex items-center justify-center text-[#4C6366] text-[13.5px] font-medium">
-        加载中...
-      </div>
-    );
-  }
+  const screenKey: 'boot' | 'auth' | 'workspace' =
+    !authStatus || (authStatus.authenticated && !snapshot && loading)
+      ? 'boot'
+      : authStatus.authenticated && authStatus.user && snapshot
+        ? 'workspace'
+        : 'auth';
 
-  if (!authStatus.authenticated || !authStatus.user) {
-    return (
-      <>
-        <AuthView
-          status={authStatus}
-          onAuthenticated={handleAuthenticated}
-          onRefreshStatus={async () => {
-            await refreshAuthStatus();
-          }}
-          onNotify={notify}
-        />
-        {toast && (
-          <div
-            className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl cb-card text-[13px] font-semibold shadow-lg ${
-              toast.isError
-                ? 'border-[#E3B9BC] bg-[#F4DFE0] text-[#AA303B]'
-                : 'border-[#9AC4BD] text-[#1B2C2E]'
-            }`}
-          >
-            {toast.text}
-          </div>
-        )}
-      </>
-    );
-  }
-
-  if (loading || !snapshot) {
-    return (
-      <div className="h-[100dvh] w-screen flex items-center justify-center text-[#4C6366] text-[13.5px] font-medium">
-        加载中...
-      </div>
-    );
-  }
-
-  const currentUser = authStatus.user;
+  const currentUser = screenKey === 'workspace' ? authStatus?.user ?? null : null;
 
   const navItems: Array<{
     key: AppModule;
     label: string;
     icon: LucideIcon;
     count?: number;
-  }> = [
-    {
-      key: 'outputs',
-      label: '配置',
-      icon: Share2,
-      count: snapshot.outputs.length,
-    },
-    {
-      key: 'nodes',
-      label: '节点池',
-      icon: Globe,
-      count: snapshot.nodes.length,
-    },
-    {
-      key: 'push',
-      label: '推送',
-      icon: Inbox,
-      count: inbox.length > 0 ? inbox.length : undefined,
-    },
-    {
-      key: 'account',
-      label: '账号',
-      icon: User,
-    },
-    ...(currentUser.role === 'admin'
+  }> =
+    currentUser && snapshot
       ? [
           {
-            key: 'admin' as AppModule,
-            label: '管理',
-            icon: Shield,
+            key: 'outputs',
+            label: '配置',
+            icon: Share2,
+            count: snapshot.outputs.length,
           },
+          {
+            key: 'nodes',
+            label: '节点池',
+            icon: Globe,
+            count: snapshot.nodes.length,
+          },
+          {
+            key: 'push',
+            label: '推送',
+            icon: Inbox,
+            count: inbox.length > 0 ? inbox.length : undefined,
+          },
+          {
+            key: 'account',
+            label: '账号',
+            icon: User,
+          },
+          ...(currentUser.role === 'admin'
+            ? [
+                {
+                  key: 'admin' as AppModule,
+                  label: '管理',
+                  icon: Shield,
+                },
+              ]
+            : []),
         ]
-      : []),
-  ];
+      : [];
 
   return (
-    <div className="h-[100dvh] w-screen flex flex-col text-[#1B2C2E] overflow-hidden relative">
-      {/* TopBar (52px) */}
-      <header className="h-[52px] shrink-0 px-3 md:px-4 cb-topbar flex items-center justify-between gap-2 md:gap-4 select-none z-20">
-        <div className="flex items-center gap-2 md:gap-2.5 min-w-0 flex-1">
-          <IceJadeLogo />
-          <span className="hidden sm:inline text-[16.5px] font-bold text-[#1B2C2E] tracking-tight shrink-0">
-            ConfigBox Hub
-          </span>
-          {snapshot.outputs.length > 0 && (
-            <select
-              value={snapshot.activeOutputId}
-              onChange={(e) =>
-                void runSnapshotAction(() => api.selectOutput(e.target.value))
-              }
-              aria-label="当前配置"
-              className="sm:ml-1 cb-input h-8 px-2 md:px-2.5 text-[13px] md:text-[12.5px] font-medium flex-1 min-w-0 sm:flex-initial sm:max-w-[240px]"
-            >
-              {snapshot.outputs.map((out) => (
-                <option key={out.id} value={out.id}>
-                  {out.name} ({snapshot.compiledNodeCounts[out.id] ?? 0})
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
+    <div className="h-[100dvh] w-screen overflow-hidden relative text-ink">
+      <AmbientCanvas />
+      <AnimatedSwitch
+        viewKey={screenKey}
+        mode="zoom"
+        className="h-[100dvh] w-screen relative z-10"
+      >
+        {screenKey === 'boot' && (
+          <div className="h-[100dvh] w-screen flex items-center justify-center text-muted text-[15px] font-medium">
+            加载中...
+          </div>
+        )}
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setActiveTab('outputs')}
-            className={`h-8 px-2.5 md:px-3 rounded-lg border font-mono text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
+        {screenKey === 'auth' && authStatus && (
+          <div className="relative h-[100dvh] w-screen overflow-y-auto">
+            <div className="absolute top-4 right-4 z-40">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label="切换深色/浅色模式"
+                title="切换深色/浅色模式"
+                className={`relative inline-flex h-7 w-12 items-center rounded-full border border-line transition-colors shadow-inner shrink-0 ${
+                  isDark ? 'bg-stone-800' : 'bg-stone-300/80'
+                }`}
+              >
+                <span
+                  className={`inline-flex h-5 w-5 transform rounded-full bg-[#fffdf9] shadow transition-transform duration-300 ease-out items-center justify-center ${
+                    isDark ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                >
+                  {isDark ? (
+                    <Moon className="w-3 h-3 text-stone-700" />
+                  ) : (
+                    <Sun className="w-3 h-3 text-accent" />
+                  )}
+                </span>
+              </button>
+            </div>
+            <AuthView
+              status={authStatus}
+              onAuthenticated={handleAuthenticated}
+              onRefreshStatus={async () => {
+                await refreshAuthStatus();
+              }}
+              onNotify={notify}
+            />
+          </div>
+        )}
+
+        {screenKey === 'workspace' && snapshot && currentUser && (
+          <div className="h-[100dvh] w-screen flex flex-col text-ink overflow-hidden relative">
+            {/* TopBar (60px) */}
+            <header className="h-[60px] shrink-0 px-4 md:px-6 cb-topbar flex items-center justify-between gap-3 md:gap-4 select-none z-20">
+              <div className="flex items-center gap-2.5 md:gap-3 min-w-0 flex-1">
+                <IceJadeLogo />
+                <span className="hidden sm:inline text-[18px] font-bold text-ink tracking-tight shrink-0">
+                  ConfigBox Hub
+                </span>
+                {snapshot.outputs.length > 0 && (
+                  <select
+                    value={snapshot.activeOutputId}
+                    onChange={(e) =>
+                      void runSnapshotAction(() => api.selectOutput(e.target.value))
+                    }
+                    aria-label="当前配置"
+                    className="sm:ml-1 cb-input h-10 px-3 text-[14px] font-medium flex-1 min-w-0 sm:flex-initial sm:max-w-[280px]"
+                  >
+                    {snapshot.outputs.map((out) => (
+                      <option key={out.id} value={out.id}>
+                        {out.name} ({snapshot.compiledNodeCounts[out.id] ?? 0})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('outputs')}
+            className={`h-9 px-3 sm:px-3.5 rounded-full border text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors ${
               snapshot.subServerRunning
                 ? 'cb-badge-emerald'
-                : 'cb-btn-secondary text-[#4C6366]'
+                : 'cb-btn-secondary text-muted'
             }`}
           >
             <span
-              className={`w-2 h-2 rounded-full ${
-                snapshot.subServerRunning ? 'bg-[#136643]' : 'bg-[#6F8588]'
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                snapshot.subServerRunning
+                  ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.65)]'
+                  : 'bg-subtle'
               }`}
             />
-            <span>SUB</span>
+            <span className="hidden sm:inline">
+              {snapshot.subServerRunning ? '订阅已开启' : '订阅已关闭'}
+            </span>
+            <span className="sm:hidden">订阅</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="切换深色/浅色模式"
+            title="切换深色/浅色模式"
+            className={`relative inline-flex h-7 w-12 items-center rounded-full border border-line transition-colors shadow-inner shrink-0 ${
+              isDark ? 'bg-stone-800' : 'bg-stone-300/80'
+            }`}
+          >
+            <span
+              className={`inline-flex h-5 w-5 transform rounded-full bg-[#fffdf9] shadow transition-transform duration-300 ease-out items-center justify-center ${
+                isDark ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            >
+              {isDark ? (
+                <Moon className="w-3 h-3 text-stone-700" />
+              ) : (
+                <Sun className="w-3 h-3 text-accent" />
+              )}
+            </span>
           </button>
         </div>
       </header>
 
       {/* Main Layout Below TopBar */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
-        {/* Desktop Left Navigation Rail (168px) */}
-        <aside className="hidden md:flex w-[168px] shrink-0 cb-sidebar px-2.5 py-3 flex-col gap-1 select-none">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isSelected = activeTab === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setActiveTab(item.key)}
-                className={`w-full h-9 px-3 rounded-lg flex items-center justify-between text-[13.5px] transition-colors ${
-                  isSelected
-                    ? 'cb-nav-active'
-                    : 'text-[#4C6366] hover:text-[#1B2C2E] hover:bg-[#DCE5E4]/75 font-medium border border-transparent'
-                }`}
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Icon
-                    className={`w-4 h-4 ${
-                      isSelected ? 'text-[#0F766E]' : 'text-[#6F8588]'
-                    }`}
-                  />
-                  <span>{item.label}</span>
-                </span>
-                {typeof item.count === 'number' && (
-                  <span
-                    className={`font-mono text-[11.5px] font-semibold tabular-nums ${
-                      isSelected ? 'text-[#0B5A54]' : 'text-[#6F8588]'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </aside>
+      <div className="flex-1 min-h-0 flex overflow-hidden relative z-10">
+        {/* Desktop Left Navigation Rail (212px) with Gliding Spring Pill */}
+        <DesktopNavRail
+          items={navItems}
+          activeTab={activeTab}
+          onSelect={setActiveTab}
+        />
 
         {/* Right Scrollable Workspace */}
         <main className="flex-1 min-w-0 overflow-y-auto overscroll-y-contain bg-transparent">
-          <div className="max-w-[1440px] mx-auto px-3 py-3 md:px-5 md:py-4">
-            {activeTab === 'outputs' && (
+          <div className="max-w-[1600px] mx-auto px-4 py-4 md:px-6 md:py-5">
+            <AnimatedSwitch viewKey={activeTab} mode="fade">
+              {activeTab === 'outputs' && (
               <OutputsView
                 snapshot={snapshot}
                 latencies={latencies}
@@ -1015,7 +1160,7 @@ export function App() {
             {activeTab === 'push' && (
               <PushView
                 user={currentUser}
-                globalPushEnabled={authStatus.globalPushEnabled}
+                globalPushEnabled={Boolean(authStatus?.globalPushEnabled)}
                 snapshot={snapshot}
                 inbox={inbox}
                 onRefreshInbox={refreshInbox}
@@ -1027,7 +1172,7 @@ export function App() {
             {activeTab === 'account' && (
               <AccountView
                 user={currentUser}
-                passkeyAllowed={authStatus.passkeyAllowed}
+                passkeyAllowed={Boolean(authStatus?.passkeyAllowed)}
                 snapshot={snapshot}
                 onRefreshStatus={async () => {
                   await refreshAuthStatus();
@@ -1047,6 +1192,7 @@ export function App() {
                 onNotify={notify}
               />
             )}
+            </AnimatedSwitch>
           </div>
         </main>
       </div>
@@ -1066,42 +1212,22 @@ export function App() {
               key={item.key}
               type="button"
               onClick={() => setActiveTab(item.key)}
-              className={`h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors ${
+              className={`h-14 rounded-2xl flex flex-col items-center justify-center gap-1 transition-colors ${
                 isSelected
                   ? 'cb-nav-active'
-                  : 'text-[#4C6366] active:bg-[#DCE5E4]/75 font-medium border border-transparent'
+                  : 'text-muted active:bg-hover font-medium border border-transparent'
               }`}
             >
-              <span className="relative inline-flex items-center justify-center">
-                <Icon
-                  className={`w-[18px] h-[18px] ${
-                    isSelected ? 'text-[#0F766E]' : 'text-[#6F8588]'
-                  }`}
-                />
-                {typeof item.count === 'number' && (
-                  <span
-                    className={`ml-1 font-mono text-[11px] font-semibold tabular-nums ${
-                      isSelected ? 'text-[#0B5A54]' : 'text-[#6F8588]'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                )}
-              </span>
-              <span className="text-[11px] leading-none">{item.label}</span>
+              <Icon
+                className={`w-5 h-5 ${
+                  isSelected ? 'text-accent' : 'text-subtle'
+                }`}
+              />
+              <span className="text-[12px] leading-none">{item.label}</span>
             </button>
           );
         })}
       </nav>
-
-      {/* File Drop Overlay */}
-      {fileDragActive && (
-        <div className="fixed inset-0 z-40 bg-[#0F766E]/10 backdrop-blur-[2px] border-2 border-dashed border-[#0F766E] m-3 rounded-2xl flex items-center justify-center pointer-events-none">
-          <div className="px-5 py-3 rounded-xl cb-card text-[14px] font-semibold text-[#0B5A54]">
-            松开导入配置或节点
-          </div>
-        </div>
-      )}
 
       {/* Dropped YAML File Import Choice Modal */}
       {droppedFile && (
@@ -1117,13 +1243,13 @@ export function App() {
               type="button"
               disabled={importingDrop}
               onClick={() => setDroppedFile(null)}
-              className="h-8 px-3.5 cb-btn-secondary text-[13px] font-medium"
+              className="h-10 px-4 cb-btn-secondary text-[14px] font-medium"
             >
               取消
             </button>
           }
         >
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             <button
               type="button"
               disabled={importingDrop}
@@ -1145,7 +1271,7 @@ export function App() {
                   setImportingDrop(false);
                 }
               }}
-              className="w-full h-10 cb-btn-primary text-[13px] font-medium inline-flex items-center justify-center gap-2"
+              className="w-full h-11 cb-btn-primary text-[14px] font-medium inline-flex items-center justify-center gap-2"
             >
               <FileCode2 className="w-4 h-4" />
               <span>作为模板并提取节点</span>
@@ -1169,22 +1295,38 @@ export function App() {
                   setImportingDrop(false);
                 }
               }}
-              className="w-full h-10 cb-btn-secondary text-[13px] font-medium inline-flex items-center justify-center gap-2"
+              className="w-full h-11 cb-btn-secondary text-[14px] font-medium inline-flex items-center justify-center gap-2"
             >
-              <Globe className="w-4 h-4 text-[#0F766E]" />
+              <Globe className="w-4 h-4 text-accent" />
               <span>仅提取节点</span>
             </button>
           </div>
         </ModalShell>
       )}
+          </div>
+        )}
+      </AnimatedSwitch>
+
+      {/* File Drop Overlay (always anchored to real viewport) */}
+      {fileDragActive && (
+        <div className="fixed inset-0 z-40 bg-accent/10 backdrop-blur-sm border-2 border-dashed border-accent m-3 rounded-3xl flex items-center justify-center pointer-events-none">
+          <div className="px-6 py-4 rounded-2xl cb-popover text-[16px] font-semibold text-accentInk">
+            松开导入配置或节点
+          </div>
+        </div>
+      )}
 
       {/* Bottom-Right Toast */}
       {toast && (
         <div
-          className={`fixed bottom-[72px] left-3 right-3 md:bottom-5 md:left-auto md:right-5 z-50 px-4 py-2.5 rounded-xl cb-card text-[13px] font-semibold transition-all flex items-center justify-between md:justify-start gap-3 shadow-lg ${
+          className={`cb-toast-in fixed left-4 right-4 md:left-auto md:right-6 z-50 px-4 py-3 rounded-2xl cb-popover text-[14px] font-semibold transition-all flex items-center justify-between md:justify-start gap-3 ${
+            screenKey === 'workspace'
+              ? 'bottom-[76px] md:bottom-6'
+              : 'bottom-5'
+          } ${
             toast.isError
-              ? 'border-[#E3B9BC] bg-[#F4DFE0] text-[#AA303B]'
-              : 'border-[#9AC4BD] text-[#1B2C2E]'
+              ? 'border-rose-400/40 text-danger'
+              : 'text-ink'
           }`}
         >
           <span>{toast.text}</span>
@@ -1196,7 +1338,7 @@ export function App() {
                 setToast(null);
                 if (fn) void fn();
               }}
-              className="px-2.5 py-0.5 rounded-lg cb-badge-jade text-[12px] font-semibold transition-colors"
+              className="px-3 py-1 rounded-full cb-badge-jade text-[13px] font-semibold transition-colors"
             >
               撤销
             </button>

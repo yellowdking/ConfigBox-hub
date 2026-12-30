@@ -17,35 +17,29 @@ import {
   SortableContext,
   arrayMove,
   rectSortingStrategy,
-  useSortable,
-  verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
 import {
   Check,
-  ChevronDown,
-  ChevronUp,
-  Edit3,
   Globe,
   GripVertical,
   Plus,
   Search,
   Sparkles,
-  Trash2,
-  X,
 } from 'lucide-react';
 import {
   shortId,
   type ProxyGroupEntry,
   type ProxyNode,
 } from '../../types';
+import {
+  BUILTIN_POLICIES,
+  DraggablePoolNode,
+  DraggableRefChip,
+  SortableGroupColumn,
+  dedupeProxies,
+} from './workbench/AssignBoardItems';
 
-export const BUILTIN_POLICIES = new Set([
-  'DIRECT',
-  'REJECT',
-  'REJECT-DROP',
-  'PASS',
-]);
+export { BUILTIN_POLICIES, dedupeProxies };
 
 const REGION_PRESETS: Array<{ name: string; keywords: string[] }> = [
   { name: '🇭🇰 香港', keywords: ['香港', 'hk', 'hong kong', 'hongkong', 'hkg'] },
@@ -89,560 +83,10 @@ const REGION_PRESETS: Array<{ name: string; keywords: string[] }> = [
   },
 ];
 
-export function dedupeProxies(list: string[], selfName?: string): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const raw of list) {
-    const clean = raw.trim();
-    if (!clean || (selfName && clean === selfName) || seen.has(clean)) continue;
-    seen.add(clean);
-    out.push(clean);
-  }
-  return out;
-}
-
 const kanbanCollision: CollisionDetection = (args) => {
   const pointerHits = pointerWithin(args);
   if (pointerHits.length > 0) return pointerHits;
   return rectIntersection(args);
-};
-
-interface DraggablePoolNodeProps {
-  node: ProxyNode;
-  usageCount: number;
-  groups: ProxyGroupEntry[];
-  mobileTargetGroup: ProxyGroupEntry | null;
-  mobileTargetIsAll: boolean;
-  onQuickAdd: (groupId: string, proxyName: string) => void;
-  onMobileToggle: (proxyName: string) => void;
-}
-
-const DraggablePoolNode: React.FC<DraggablePoolNodeProps> = ({
-  node,
-  usageCount,
-  groups,
-  mobileTargetGroup,
-  mobileTargetIsAll,
-  onQuickAdd,
-  onMobileToggle,
-}) => {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `avail::${node.id}`,
-    data: { kind: 'avail', node },
-  });
-
-  const inMobileTarget = mobileTargetIsAll
-    ? groups.some((g) => g.enabled) &&
-      groups.filter((g) => g.enabled).every((g) => g.proxies.includes(node.name))
-    : Boolean(mobileTargetGroup?.proxies.includes(node.name));
-
-  return (
-    <div
-      ref={setNodeRef}
-      className={`group relative rounded-lg border px-2.5 py-2 md:px-2 md:py-1.5 transition-colors bg-[#F3F6F6] ${
-        isDragging
-          ? 'opacity-45 border-[#0F766E]'
-          : inMobileTarget
-            ? 'border-[#0F766E] md:border-[#C4D2D0] bg-[#D4E8E5]/55 md:bg-[#F3F6F6] md:hover:border-[#A6B9B6]'
-            : 'border-[#C4D2D0] hover:border-[#A6B9B6]'
-      }`}
-    >
-      {/* Mobile: Tap whole row to toggle membership in active target group */}
-      <button
-        type="button"
-        disabled={groups.length === 0}
-        onClick={() => onMobileToggle(node.name)}
-        className="md:hidden w-full flex items-center gap-2 min-w-0 text-left disabled:opacity-50"
-      >
-        <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-medium text-[#1B2C2E] truncate">
-            {node.name}
-          </div>
-          <div className="flex items-center gap-1 mt-0.5">
-            <span className="px-1.5 py-[1px] rounded bg-[#DCE5E4] text-[10px] font-mono font-medium text-[#4C6366] uppercase">
-              {node.type}
-            </span>
-            {node.tags[0] && (
-              <span className="px-1.5 py-[1px] rounded bg-[#D4E8E5] text-[10px] font-medium text-[#0B5A54] truncate max-w-[100px]">
-                {node.tags[0]}
-              </span>
-            )}
-            {usageCount > 0 && (
-              <span className="ml-auto text-[10.5px] font-mono font-semibold text-[#0F766E]">
-                ×{usageCount}
-              </span>
-            )}
-          </div>
-        </div>
-        <span
-          className={`h-7 w-7 rounded-lg border inline-flex items-center justify-center shrink-0 transition-colors ${
-            inMobileTarget
-              ? 'bg-[#0F766E] border-[#0F766E] text-white'
-              : 'bg-[#E8EEED] border-[#C4D2D0] text-[#4C6366]'
-          }`}
-        >
-          {inMobileTarget ? (
-            <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-          ) : (
-            <Plus className="w-3.5 h-3.5" />
-          )}
-        </span>
-      </button>
-
-      {/* Desktop: Drag handle + quick add menu */}
-      <div className="hidden md:flex items-center gap-1.5 min-w-0">
-        <span
-          {...attributes}
-          {...listeners}
-          className="cursor-grab active:cursor-grabbing text-[#6F8588] hover:text-[#1B2C2E] shrink-0 touch-none"
-          title="拖拽到右侧策略组"
-        >
-          <GripVertical className="w-3.5 h-3.5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="text-[12.5px] font-medium text-[#1B2C2E] truncate">
-            {node.name}
-          </div>
-          <div className="flex items-center gap-1 mt-0.5">
-            <span className="px-1.5 py-[1px] rounded bg-[#DCE5E4] text-[10px] font-mono font-medium text-[#4C6366] uppercase">
-              {node.type}
-            </span>
-            {node.tags[0] && (
-              <span className="px-1.5 py-[1px] rounded bg-[#D4E8E5] text-[10px] font-medium text-[#0B5A54] truncate max-w-[100px]">
-                {node.tags[0]}
-              </span>
-            )}
-            {usageCount > 0 && (
-              <span className="ml-auto text-[10.5px] font-mono font-semibold text-[#0F766E]">
-                ×{usageCount}
-              </span>
-            )}
-          </div>
-        </div>
-        {groups.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            title="加入策略组"
-            className="h-6 w-6 rounded-md inline-flex items-center justify-center text-[#6F8588] hover:text-[#0F766E] hover:bg-[#D4E8E5] shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
-        )}
-      </div>
-
-      {menuOpen && groups.length > 0 && (
-        <div className="hidden md:flex mt-1.5 pt-1.5 border-t border-[#C4D2D0] flex-wrap gap-1">
-          {groups.map((g) => {
-            const exists = g.proxies.includes(node.name);
-            return (
-              <button
-                key={g.id}
-                type="button"
-                disabled={exists}
-                onClick={() => {
-                  onQuickAdd(g.id, node.name);
-                  setMenuOpen(false);
-                }}
-                className={`px-2 py-0.5 rounded text-[11px] border transition-colors ${
-                  exists
-                    ? 'bg-[#D4E8E5] border-[#9AC4BD] text-[#0B5A54]'
-                    : 'bg-[#E8EEED] border-[#C4D2D0] text-[#4C6366] hover:border-[#0F766E] hover:text-[#0F766E]'
-                }`}
-              >
-                {exists ? '✓ ' : '+ '}
-                {g.name}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-};
-
-function DraggableRefChip({
-  name,
-  isGroup,
-  activeInMobileTarget,
-  disabledMobile,
-  onMobileToggle,
-}: {
-  name: string;
-  isGroup: boolean;
-  activeInMobileTarget?: boolean;
-  disabledMobile?: boolean;
-  onMobileToggle?: () => void;
-}) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `avail-ref::${encodeURIComponent(name)}`,
-    data: { kind: 'avail-ref', name },
-  });
-
-  return (
-    <>
-      <button
-        type="button"
-        disabled={disabledMobile}
-        onClick={onMobileToggle}
-        className={`md:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[12px] font-medium select-none transition-colors disabled:opacity-40 ${
-          activeInMobileTarget
-            ? 'bg-[#0F766E] border-[#0F766E] text-white'
-            : isGroup
-              ? 'cb-badge-jade'
-              : 'cb-badge-ice'
-        }`}
-      >
-        {activeInMobileTarget ? (
-          <Check className="w-3 h-3 shrink-0" />
-        ) : (
-          <Plus className="w-3 h-3 shrink-0 opacity-75" />
-        )}
-        <span className="truncate max-w-[140px]">{name}</span>
-      </button>
-
-      <span
-        ref={setNodeRef}
-        {...attributes}
-        {...listeners}
-        className={`hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11.5px] font-medium cursor-grab active:cursor-grabbing select-none transition-colors touch-none ${
-          isDragging ? 'opacity-45' : ''
-        } ${
-          isGroup
-            ? 'cb-badge-jade hover:border-[#0F766E]'
-            : 'cb-badge-ice hover:border-[#8BB9D6]'
-        }`}
-      >
-        <GripVertical className="w-2.5 h-2.5 opacity-60" />
-        <span className="truncate max-w-[125px]">{name}</span>
-      </span>
-    </>
-  );
-}
-
-interface SortableProxyItemProps {
-  groupId: string;
-  proxyName: string;
-  kindLabel: string;
-  kindClass: string;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
-  onRemove: () => void;
-}
-
-const SortableProxyItem: React.FC<SortableProxyItemProps> = ({
-  groupId,
-  proxyName,
-  kindLabel,
-  kindClass,
-  canMoveUp,
-  canMoveDown,
-  onMoveUp,
-  onMoveDown,
-  onRemove,
-}) => {
-  const itemId = `item::${groupId}::${encodeURIComponent(proxyName)}`;
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
-    id: itemId,
-    data: { kind: 'item', groupId, proxyName },
-  });
-
-  const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.35 : 1,
-  };
-
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-[#E8EEED] border border-[#C4D2D0] hover:border-[#A6B9B6] group"
-    >
-      <span
-        {...attributes}
-        {...listeners}
-        className="hidden md:inline-flex cursor-grab active:cursor-grabbing text-[#6F8588] hover:text-[#1B2C2E] shrink-0 touch-none"
-      >
-        <GripVertical className="w-3.5 h-3.5" />
-      </span>
-      <span className={`px-1.5 py-[1px] rounded text-[10px] font-mono shrink-0 ${kindClass}`}>
-        {kindLabel}
-      </span>
-      <span className="text-[12.5px] font-medium text-[#1B2C2E] truncate flex-1 min-w-0">
-        {proxyName}
-      </span>
-      <div className="flex md:hidden items-center shrink-0">
-        <button
-          type="button"
-          disabled={!canMoveUp}
-          onClick={onMoveUp}
-          title="上移"
-          className="h-7 w-6 rounded inline-flex items-center justify-center text-[#6F8588] active:bg-[#DCE5E4] disabled:opacity-30"
-        >
-          <ChevronUp className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={!canMoveDown}
-          onClick={onMoveDown}
-          title="下移"
-          className="h-7 w-6 rounded inline-flex items-center justify-center text-[#6F8588] active:bg-[#DCE5E4] disabled:opacity-30"
-        >
-          <ChevronDown className="w-3.5 h-3.5" />
-        </button>
-      </div>
-      <button
-        type="button"
-        onClick={onRemove}
-        title="移出策略组"
-        className="h-7 w-7 md:h-5 md:w-5 rounded inline-flex items-center justify-center text-[#6F8588] hover:text-[#AA303B] hover:bg-[#F4DFE0] md:opacity-70 md:group-hover:opacity-100 shrink-0 transition-colors"
-      >
-        <X className="w-3.5 h-3.5 md:w-3 md:h-3" />
-      </button>
-    </div>
-  );
-};
-
-interface SortableGroupColumnProps {
-  group: ProxyGroupEntry;
-  otherGroupNames: string[];
-  nodeTypeByName: Map<string, string>;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
-  onMobilePickNodes: (groupId: string) => void;
-  onMoveProxy: (groupId: string, proxyName: string, delta: -1 | 1) => void;
-  onRemoveProxy: (groupId: string, proxyName: string) => void;
-  onToggleEnabled: (groupId: string) => void;
-  onClearGroup: (groupId: string) => void;
-  onEditGroup: (group: ProxyGroupEntry) => void;
-  onDeleteGroup: (group: ProxyGroupEntry) => void;
-}
-
-const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
-  group,
-  otherGroupNames,
-  nodeTypeByName,
-  canMoveUp,
-  canMoveDown,
-  onMoveUp,
-  onMoveDown,
-  onMobilePickNodes,
-  onMoveProxy,
-  onRemoveProxy,
-  onToggleEnabled,
-  onClearGroup,
-  onEditGroup,
-  onDeleteGroup,
-}) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef: setSortableRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
-    id: `col::${group.id}`,
-    data: { kind: 'col', groupId: group.id },
-  });
-
-  const { setNodeRef: setDropRef, isOver } = useDroppable({
-    id: `group-drop::${group.id}`,
-    data: { kind: 'group-drop', groupId: group.id },
-  });
-
-  const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.45 : group.enabled ? 1 : 0.62,
-  };
-
-  const otherSet = useMemo(() => new Set(otherGroupNames), [otherGroupNames]);
-  const itemIds = useMemo(
-    () => group.proxies.map((p) => `item::${group.id}::${encodeURIComponent(p)}`),
-    [group.id, group.proxies],
-  );
-
-  return (
-    <div
-      ref={setSortableRef}
-      style={style}
-      className={`cb-card flex flex-col overflow-hidden transition-colors ${
-        isOver ? 'border-[#0F766E] ring-2 ring-[#0F766E]/20' : ''
-      }`}
-    >
-      <div className="px-3 py-2.5 bg-[#E8EEED] border-b border-[#C4D2D0] flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          <span
-            {...attributes}
-            {...listeners}
-            className="hidden md:inline-flex cursor-grab active:cursor-grabbing text-[#6F8588] hover:text-[#1B2C2E] shrink-0 touch-none"
-            title="拖拽调整策略组顺序"
-          >
-            <GripVertical className="w-4 h-4" />
-          </span>
-          <button
-            type="button"
-            onClick={() => onEditGroup(group)}
-            className="text-[13.5px] font-semibold text-[#1B2C2E] hover:text-[#0F766E] truncate text-left"
-          >
-            {group.name}
-          </button>
-          <span className="px-1.5 py-0.5 rounded bg-[#DCE5E4] text-[10.5px] font-mono text-[#4C6366] shrink-0">
-            {group.type}
-          </span>
-          <span className="text-[11px] font-mono text-[#6F8588] tabular-nums shrink-0">
-            {group.proxies.length}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => onMobilePickNodes(group.id)}
-            className="md:hidden h-7 px-2 rounded-md cb-badge-jade text-[11.5px] font-semibold inline-flex items-center gap-0.5"
-          >
-            <Plus className="w-3 h-3" />
-            <span>配节点</span>
-          </button>
-          <div className="flex md:hidden items-center">
-            <button
-              type="button"
-              disabled={!canMoveUp}
-              onClick={onMoveUp}
-              title="上移"
-              className="h-7 w-6 rounded inline-flex items-center justify-center text-[#4C6366] active:bg-[#DCE5E4] disabled:opacity-30"
-            >
-              <ChevronUp className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={!canMoveDown}
-              onClick={onMoveDown}
-              title="下移"
-              className="h-7 w-6 rounded inline-flex items-center justify-center text-[#4C6366] active:bg-[#DCE5E4] disabled:opacity-30"
-            >
-              <ChevronDown className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => onToggleEnabled(group.id)}
-            className={`h-7 md:h-auto px-2 md:px-1.5 py-0.5 rounded text-[11px] font-medium border transition-colors ${
-              group.enabled
-                ? 'cb-badge-emerald'
-                : 'bg-[#F3F6F6] border-[#C4D2D0] text-[#6F8588]'
-            }`}
-          >
-            {group.enabled ? '启用' : '停用'}
-          </button>
-          <button
-            type="button"
-            onClick={() => onEditGroup(group)}
-            title="编辑策略组"
-            className="h-7 w-7 md:h-6 md:w-6 rounded inline-flex items-center justify-center text-[#4C6366] hover:text-[#0F766E] hover:bg-[#DCE5E4]"
-          >
-            <Edit3 className="w-3.5 h-3.5" />
-          </button>
-          {group.proxies.length > 0 && (
-            <button
-              type="button"
-              onClick={() => onClearGroup(group.id)}
-              className="h-7 md:h-6 px-1.5 rounded text-[11px] text-[#4C6366] hover:text-[#8F4C07] hover:bg-[#F2E7D3]"
-            >
-              清空
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => onDeleteGroup(group)}
-            title="移除策略组"
-            className="h-7 w-7 md:h-6 md:w-6 rounded inline-flex items-center justify-center text-[#6F8588] hover:text-[#AA303B] hover:bg-[#F4DFE0]"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
-
-      {group.dialerProxyGroup && (
-        <div className="px-3 py-1 bg-[#D4E8E5]/55 border-b border-[#C4D2D0] text-[11.5px] text-[#0B5A54] flex items-center gap-1.5">
-          <span className="font-medium">前置:</span>
-          <span className="font-mono truncate">{group.dialerProxyGroup}</span>
-        </div>
-      )}
-
-      <div
-        ref={setDropRef}
-        className="p-2 max-h-[360px] min-h-[84px] md:min-h-[96px] overflow-y-auto overscroll-y-contain space-y-1 bg-[#F3F6F6]"
-      >
-        <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
-          {group.proxies.length === 0 ? (
-            <>
-              <button
-                type="button"
-                onClick={() => onMobilePickNodes(group.id)}
-                className="md:hidden w-full h-[68px] rounded-lg border border-dashed border-[#A6B9B6] bg-[#E8EEED] flex items-center justify-center gap-1 text-[12.5px] font-medium text-[#0B5A54]"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>添加节点或策略</span>
-              </button>
-              <div className="hidden md:flex h-[78px] rounded-lg border border-dashed border-[#A6B9B6] bg-[#E8EEED] items-center justify-center text-[12px] text-[#6F8588]">
-                拖拽节点到此
-              </div>
-            </>
-          ) : (
-            group.proxies.map((proxyName, idx) => {
-              let kindLabel = 'node';
-              let kindClass = 'bg-[#DCE5E4] text-[#4C6366]';
-              if (BUILTIN_POLICIES.has(proxyName)) {
-                kindLabel = '内置';
-                kindClass = 'cb-badge-ice';
-              } else if (otherSet.has(proxyName)) {
-                kindLabel = '组';
-                kindClass = 'cb-badge-jade';
-              } else {
-                const proto = nodeTypeByName.get(proxyName);
-                if (proto) {
-                  kindLabel = proto;
-                } else {
-                  kindLabel = '缺失';
-                  kindClass = 'cb-badge-amber';
-                }
-              }
-
-              return (
-                <SortableProxyItem
-                  key={`${group.id}::${proxyName}`}
-                  groupId={group.id}
-                  proxyName={proxyName}
-                  kindLabel={kindLabel}
-                  kindClass={kindClass}
-                  canMoveUp={idx > 0}
-                  canMoveDown={idx < group.proxies.length - 1}
-                  onMoveUp={() => onMoveProxy(group.id, proxyName, -1)}
-                  onMoveDown={() => onMoveProxy(group.id, proxyName, 1)}
-                  onRemove={() => onRemoveProxy(group.id, proxyName)}
-                />
-              );
-            })
-          )}
-        </SortableContext>
-      </div>
-    </div>
-  );
 };
 
 interface ActiveDragState {
@@ -675,10 +119,10 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
   const [onlyUnassigned, setOnlyUnassigned] = useState(false);
   const [activeDrag, setActiveDrag] = useState<ActiveDragState | null>(null);
   const [mobilePane, setMobilePane] = useState<'groups' | 'pool'>('groups');
-  const [mobileTargetGroupId, setMobileTargetGroupId] = useState<string>('');
+  const [targetGroupId, setTargetGroupId] = useState<string>('');
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   );
 
   const { setNodeRef: setPoolDropRef, isOver: isOverPool } = useDroppable({
@@ -804,19 +248,35 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
     );
   };
 
-  const mobileTargetIsAll = mobileTargetGroupId === '__ALL__';
-  const effectiveMobileTargetGroup = useMemo(() => {
-    if (mobileTargetIsAll || selectedGroups.length === 0) return null;
+  const targetIsAll = targetGroupId === '__ALL__';
+  const effectiveTargetGroup = useMemo(() => {
+    if (targetIsAll || selectedGroups.length === 0) return null;
     return (
-      selectedGroups.find((g) => g.id === mobileTargetGroupId) ??
+      selectedGroups.find((g) => g.id === targetGroupId) ??
       selectedGroups[0]
     );
-  }, [mobileTargetGroupId, mobileTargetIsAll, selectedGroups]);
+  }, [targetGroupId, targetIsAll, selectedGroups]);
 
-  const handleMobileToggleProxy = (proxyName: string) => {
+  const isInTargetGroup = (proxyName: string): boolean => {
+    if (selectedGroups.length === 0) return false;
+    if (targetIsAll) {
+      const enabled = selectedGroups.filter(
+        (g) => g.enabled && g.name !== proxyName,
+      );
+      return (
+        enabled.length > 0 &&
+        enabled.every((g) => g.proxies.includes(proxyName))
+      );
+    }
+    return Boolean(effectiveTargetGroup?.proxies.includes(proxyName));
+  };
+
+  const handleToggleTargetProxy = (proxyName: string) => {
     if (selectedGroups.length === 0) return;
-    if (mobileTargetIsAll) {
-      const enabled = selectedGroups.filter((g) => g.enabled && g.name !== proxyName);
+    if (targetIsAll) {
+      const enabled = selectedGroups.filter(
+        (g) => g.enabled && g.name !== proxyName,
+      );
       if (enabled.length === 0) return;
       const allHave = enabled.every((g) => g.proxies.includes(proxyName));
       if (allHave) {
@@ -832,27 +292,33 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
       }
       return;
     }
-    if (!effectiveMobileTargetGroup || effectiveMobileTargetGroup.name === proxyName) {
+    if (!effectiveTargetGroup || effectiveTargetGroup.name === proxyName) {
       return;
     }
-    const exists = effectiveMobileTargetGroup.proxies.includes(proxyName);
-    if (exists) {
-      handleRemoveProxy(effectiveMobileTargetGroup.id, proxyName);
+    if (effectiveTargetGroup.proxies.includes(proxyName)) {
+      handleRemoveProxy(effectiveTargetGroup.id, proxyName);
     } else {
-      addNamesToGroup(effectiveMobileTargetGroup.id, [proxyName]);
+      addNamesToGroup(effectiveTargetGroup.id, [proxyName]);
     }
   };
 
-  const handleMobileAddFiltered = () => {
+  const handleAddFilteredToTarget = () => {
     const names = filteredNodes.map((n) => n.name);
     if (names.length === 0 || selectedGroups.length === 0) return;
-    if (mobileTargetIsAll) {
+    if (targetIsAll) {
       addNamesToAllEnabledGroups(names);
       onNotify(`已加入 ${names.length} 个节点到全部启用组`);
-    } else if (effectiveMobileTargetGroup) {
-      addNamesToGroup(effectiveMobileTargetGroup.id, names);
-      onNotify(`已加入 ${names.length} 个节点到 ${effectiveMobileTargetGroup.name}`);
+    } else if (effectiveTargetGroup) {
+      addNamesToGroup(effectiveTargetGroup.id, names);
+      onNotify(`已加入 ${names.length} 个节点到 ${effectiveTargetGroup.name}`);
     }
+  };
+
+  const handleAddFilteredToAll = () => {
+    const names = filteredNodes.map((n) => n.name);
+    if (names.length === 0 || selectedGroups.length === 0) return;
+    addNamesToAllEnabledGroups(names);
+    onNotify(`已加入 ${names.length} 个节点到全部启用组`);
   };
 
   const handleFillFirstGroup = () => {
@@ -925,8 +391,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
       return;
     }
     if (kind === 'avail') {
-      const node = data?.node as ProxyNode;
-      setActiveDrag({ kind, label: node.name });
+      setActiveDrag({ kind, label: (data?.node as ProxyNode).name });
     } else if (kind === 'avail-ref') {
       setActiveDrag({ kind, label: String(data?.name ?? '') });
     } else if (kind === 'batch-filtered') {
@@ -986,8 +451,8 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
         addNamesToAllEnabledGroups([name]);
         return;
       }
-      const targetGroupId = resolveTargetGroupId();
-      if (targetGroupId) addNamesToGroup(targetGroupId, [name]);
+      const tid = resolveTargetGroupId();
+      if (tid) addNamesToGroup(tid, [name]);
       return;
     }
 
@@ -998,8 +463,8 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
         addNamesToAllEnabledGroups(names);
         return;
       }
-      const targetGroupId = resolveTargetGroupId();
-      if (targetGroupId) addNamesToGroup(targetGroupId, names);
+      const tid = resolveTargetGroupId();
+      if (tid) addNamesToGroup(tid, names);
       return;
     }
 
@@ -1076,17 +541,17 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
     >
-      <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden bg-transparent">
         {/* Mobile View Switcher */}
         <div className="md:hidden shrink-0 px-3 pt-3">
-          <div className="grid grid-cols-2 p-1 rounded-xl bg-[#DCE5E4] border border-[#C4D2D0] gap-1">
+          <div className="grid grid-cols-2 p-1 rounded-xl bg-soft border border-line gap-1">
             <button
               type="button"
               onClick={() => setMobilePane('groups')}
-              className={`h-8 rounded-lg text-[12.5px] font-medium transition-colors ${
+              className={`h-9 rounded-lg text-[13.5px] font-medium transition-colors ${
                 mobilePane === 'groups'
-                  ? 'bg-[#F3F6F6] shadow-sm border border-[#C4D2D0] text-[#0B5A54] font-semibold'
-                  : 'text-[#4C6366]'
+                  ? 'bg-surface shadow-sm border border-line text-accentInk font-semibold'
+                  : 'text-muted'
               }`}
             >
               策略组 ({selectedGroups.length})
@@ -1094,10 +559,10 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
             <button
               type="button"
               onClick={() => setMobilePane('pool')}
-              className={`h-8 rounded-lg text-[12.5px] font-medium transition-colors ${
+              className={`h-9 rounded-lg text-[13.5px] font-medium transition-colors ${
                 mobilePane === 'pool'
-                  ? 'bg-[#F3F6F6] shadow-sm border border-[#C4D2D0] text-[#0B5A54] font-semibold'
-                  : 'text-[#4C6366]'
+                  ? 'bg-surface shadow-sm border border-line text-accentInk font-semibold'
+                  : 'text-muted'
               }`}
             >
               添加节点 ({selectedNodes.length})
@@ -1105,26 +570,26 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
           </div>
         </div>
 
-        {/* Left Fixed Column: ONLY Selected Nodes */}
+        {/* Left Column: Selected Nodes + Active Target Selector */}
         <aside
           ref={setPoolDropRef}
-          className={`w-full md:w-[290px] flex-1 md:flex-initial min-h-0 shrink-0 bg-[#F3F6F6] md:border-r flex-col overflow-hidden transition-colors mt-3 md:mt-0 ${
+          className={`w-full md:w-[340px] lg:w-[360px] flex-1 md:flex-initial min-h-0 shrink-0 bg-surface md:border-r flex-col overflow-hidden transition-colors mt-3 md:mt-0 ${
             isOverPool
-              ? 'border-[#0F766E] bg-[#D4E8E5]/35'
-              : 'border-[#C4D2D0]'
+              ? 'border-accent bg-accentSoft'
+              : 'border-line'
           } ${mobilePane === 'pool' ? 'flex' : 'hidden md:flex'}`}
         >
-          {/* Mobile Target Group Selector */}
+          {/* Unified Target Group Selector */}
           {selectedGroups.length > 0 && (
-            <div className="md:hidden px-3 py-2 border-y border-[#C4D2D0] bg-[#E8EEED] space-y-1.5 shrink-0">
+            <div className="px-3.5 py-2.5 border-y md:border-t-0 border-line bg-panel space-y-2 shrink-0">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11.5px] font-medium text-[#4C6366]">
-                  添加到目标组
+                <span className="text-[12.5px] font-semibold text-muted">
+                  当前目标组
                 </span>
                 <button
                   type="button"
                   onClick={() => setMobilePane('groups')}
-                  className="text-[12px] font-semibold text-[#0F766E]"
+                  className="md:hidden text-[13px] font-semibold text-accent"
                 >
                   完成
                 </button>
@@ -1132,16 +597,16 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                 {selectedGroups.map((g) => {
                   const active =
-                    !mobileTargetIsAll && effectiveMobileTargetGroup?.id === g.id;
+                    !targetIsAll && effectiveTargetGroup?.id === g.id;
                   return (
                     <button
                       key={g.id}
                       type="button"
-                      onClick={() => setMobileTargetGroupId(g.id)}
-                      className={`h-7 px-2.5 rounded-lg border text-[12px] font-medium shrink-0 transition-colors ${
+                      onClick={() => setTargetGroupId(g.id)}
+                      className={`h-8 px-2.5 rounded-lg border text-[12.5px] font-medium shrink-0 transition-colors ${
                         active
-                          ? 'bg-[#0F766E] border-[#0F766E] text-white'
-                          : 'bg-[#F3F6F6] border-[#C4D2D0] text-[#1B2C2E]'
+                          ? 'bg-accent border-accent text-onAccent'
+                          : 'bg-surface border-line text-ink hover:border-accent'
                       }`}
                     >
                       {g.name} ({g.proxies.length})
@@ -1150,11 +615,11 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
                 })}
                 <button
                   type="button"
-                  onClick={() => setMobileTargetGroupId('__ALL__')}
-                  className={`h-7 px-2.5 rounded-lg border text-[12px] font-medium shrink-0 transition-colors ${
-                    mobileTargetIsAll
-                      ? 'bg-[#0F766E] border-[#0F766E] text-white'
-                      : 'bg-[#F3F6F6] border-[#C4D2D0] text-[#4C6366]'
+                  onClick={() => setTargetGroupId('__ALL__')}
+                  className={`h-8 px-2.5 rounded-lg border text-[12.5px] font-medium shrink-0 transition-colors ${
+                    targetIsAll
+                      ? 'bg-accent border-accent text-onAccent'
+                      : 'bg-surface border-line text-muted hover:border-accent'
                   }`}
                 >
                   全部启用组
@@ -1163,52 +628,59 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
             </div>
           )}
 
-          <div className="p-3 border-b border-[#C4D2D0] space-y-2 shrink-0">
+          <div className="p-3.5 border-b border-line space-y-2.5 shrink-0">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[12.5px] font-semibold text-[#1B2C2E]">
+              <span className="text-[13.5px] font-semibold text-ink">
                 已选节点 ({filteredNodes.length}/{selectedNodes.length})
               </span>
-              {filteredNodes.length > 0 && (
-                <>
+              {filteredNodes.length > 0 && selectedGroups.length > 0 && (
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    disabled={selectedGroups.length === 0}
-                    onClick={handleMobileAddFiltered}
-                    className="md:hidden h-7 px-2.5 rounded-md cb-badge-jade text-[11.5px] font-semibold inline-flex items-center gap-1 disabled:opacity-40"
+                    onClick={handleAddFilteredToTarget}
+                    className="h-8 px-2.5 rounded-lg cb-badge-jade text-[12.5px] font-semibold inline-flex items-center gap-1 hover:brightness-95"
                   >
-                    <Plus className="w-3 h-3" />
-                    <span>加入全部 ({filteredNodes.length})</span>
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>加入当前组 ({filteredNodes.length})</span>
                   </button>
+                  {!targetIsAll && (
+                    <button
+                      type="button"
+                      onClick={handleAddFilteredToAll}
+                      className="h-8 px-2 cb-btn-secondary text-[12px] font-medium"
+                    >
+                      全部组
+                    </button>
+                  )}
                   <span
                     ref={setBatchDragRef}
                     {...batchAttrs}
                     {...batchListeners}
-                    className="hidden md:inline-flex px-2 py-1 rounded-md cb-badge-jade text-[11px] font-medium cursor-grab active:cursor-grabbing items-center gap-1 select-none touch-none"
-                    title="拖拽到右侧任意策略组批量加入当前筛选节点"
+                    className="hidden lg:inline-flex h-8 w-8 rounded-lg bg-panel border border-line text-muted hover:text-accent hover:border-accent cursor-grab active:cursor-grabbing items-center justify-center select-none touch-none"
+                    title="拖拽批量加入任意策略组"
                   >
-                    <GripVertical className="w-3 h-3" />
-                    <span>拖入筛选 ({filteredNodes.length})</span>
+                    <GripVertical className="w-4 h-4" />
                   </span>
-                </>
+                </div>
               )}
             </div>
 
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#6F8588] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="搜索节点"
-                className="cb-input w-full h-9 md:h-8 pl-8 pr-2.5 text-[12.5px]"
+                className="cb-input w-full h-10 pl-9 pr-3 text-[13.5px]"
               />
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <select
                 value={protoFilter}
                 onChange={(e) => setProtoFilter(e.target.value)}
-                className="cb-input h-8 md:h-7 px-1.5 text-[11.5px] flex-1 min-w-0"
+                className="cb-input h-9 px-2 text-[12.5px] flex-1 min-w-0"
               >
                 {protocols.map((p) => (
                   <option key={p} value={p}>
@@ -1219,7 +691,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
               <select
                 value={tagFilter}
                 onChange={(e) => setTagFilter(e.target.value)}
-                className="cb-input h-8 md:h-7 px-1.5 text-[11.5px] flex-1 min-w-0"
+                className="cb-input h-9 px-2 text-[12.5px] flex-1 min-w-0"
               >
                 {allTags.map((t) => (
                   <option key={t} value={t}>
@@ -1230,61 +702,47 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
               <button
                 type="button"
                 onClick={() => setOnlyUnassigned((v) => !v)}
-                className={`h-8 md:h-7 px-2 rounded-md border text-[11.5px] font-medium shrink-0 transition-colors ${
+                className={`h-9 px-2.5 rounded-lg border text-[12.5px] font-medium shrink-0 transition-colors ${
                   onlyUnassigned
                     ? 'cb-badge-jade'
-                    : 'bg-[#E8EEED] border-[#C4D2D0] text-[#4C6366] hover:text-[#1B2C2E]'
+                    : 'bg-panel border-line text-muted hover:text-ink'
                 }`}
               >
                 未分配
               </button>
             </div>
 
-            <div className="pt-1 flex flex-wrap gap-1">
-              {(['DIRECT', 'REJECT'] as const).map((builtin) => {
-                const inTarget = mobileTargetIsAll
-                  ? selectedGroups.some((g) => g.enabled) &&
-                    selectedGroups
-                      .filter((g) => g.enabled)
-                      .every((g) => g.proxies.includes(builtin))
-                  : Boolean(effectiveMobileTargetGroup?.proxies.includes(builtin));
-                return (
-                  <DraggableRefChip
-                    key={builtin}
-                    name={builtin}
-                    isGroup={false}
-                    activeInMobileTarget={inTarget}
-                    disabledMobile={selectedGroups.length === 0}
-                    onMobileToggle={() => handleMobileToggleProxy(builtin)}
-                  />
-                );
-              })}
+            <div className="pt-1 flex flex-wrap gap-1.5">
+              {(['DIRECT', 'REJECT'] as const).map((builtin) => (
+                <DraggableRefChip
+                  key={builtin}
+                  name={builtin}
+                  isGroup={false}
+                  activeInTarget={isInTargetGroup(builtin)}
+                  disabled={selectedGroups.length === 0}
+                  onToggle={() => handleToggleTargetProxy(builtin)}
+                />
+              ))}
               {selectedGroups.map((g) => {
                 const isSelf =
-                  !mobileTargetIsAll && effectiveMobileTargetGroup?.id === g.id;
-                const inTarget = mobileTargetIsAll
-                  ? selectedGroups
-                      .filter((x) => x.enabled && x.name !== g.name)
-                      .every((x) => x.proxies.includes(g.name)) &&
-                    selectedGroups.some((x) => x.enabled && x.name !== g.name)
-                  : Boolean(effectiveMobileTargetGroup?.proxies.includes(g.name));
+                  !targetIsAll && effectiveTargetGroup?.id === g.id;
                 return (
                   <DraggableRefChip
                     key={g.id}
                     name={g.name}
                     isGroup={true}
-                    activeInMobileTarget={inTarget}
-                    disabledMobile={selectedGroups.length === 0 || isSelf}
-                    onMobileToggle={() => handleMobileToggleProxy(g.name)}
+                    activeInTarget={isInTargetGroup(g.name)}
+                    disabled={selectedGroups.length === 0 || isSelf}
+                    onToggle={() => handleToggleTargetProxy(g.name)}
                   />
                 );
               })}
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-2.5 space-y-1.5 bg-[#E8EEED]">
+          <div className="flex-1 min-h-0 md:overflow-y-auto p-3 space-y-2 bg-panel">
             {filteredNodes.length === 0 ? (
-              <div className="py-10 text-center text-[12.5px] text-[#6F8588]">
+              <div className="py-12 text-center text-[13.5px] text-subtle">
                 {selectedNodes.length === 0
                   ? '请先在「2. 选节点」选择节点'
                   : '暂无匹配节点'}
@@ -1295,35 +753,33 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
                   key={node.id}
                   node={node}
                   usageCount={usageCountByName.get(node.name) ?? 0}
-                  groups={selectedGroups}
-                  mobileTargetGroup={effectiveMobileTargetGroup}
-                  mobileTargetIsAll={mobileTargetIsAll}
-                  onQuickAdd={(gid, pname) => addNamesToGroup(gid, [pname])}
-                  onMobileToggle={handleMobileToggleProxy}
+                  hasGroups={selectedGroups.length > 0}
+                  inTargetGroup={isInTargetGroup(node.name)}
+                  onToggleTarget={handleToggleTargetProxy}
                 />
               ))
             )}
           </div>
         </aside>
 
-        {/* Right Kanban Area: ONLY Selected Groups */}
+        {/* Right Kanban Area */}
         <section
-          className={`flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-y-contain p-3 md:p-4 space-y-3 ${
+          className={`flex-1 min-w-0 min-h-0 md:overflow-y-auto p-3.5 md:p-5 space-y-3.5 ${
             mobilePane === 'groups' ? 'block' : 'hidden md:block'
           }`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[12.5px] font-medium text-[#4C6366]">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <span className="text-[14px] font-medium text-muted">
               已选 {selectedGroups.length} 个策略组
             </span>
-            <div className="flex flex-wrap items-center gap-1.5 md:gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {selectedGroups.length > 0 && selectedNodes.length > 0 && (
                 <button
                   type="button"
                   onClick={handleFillFirstGroup}
-                  className="h-8 md:h-7 px-2.5 cb-btn-secondary text-[12px] font-medium inline-flex items-center gap-1"
+                  className="h-9 px-3 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#0F766E]" />
+                  <Sparkles className="w-4 h-4 text-accent" />
                   <span>填充首组</span>
                 </button>
               )}
@@ -1331,18 +787,18 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
                 <button
                   type="button"
                   onClick={handleAutoRegion}
-                  className="h-8 md:h-7 px-2.5 cb-btn-secondary text-[12px] font-medium inline-flex items-center gap-1"
+                  className="h-9 px-3 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5"
                 >
-                  <Globe className="w-3.5 h-3.5 text-[#0F766E]" />
+                  <Globe className="w-4 h-4 text-accent" />
                   <span>地区分组</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={onAddGroup}
-                className="h-8 md:h-7 px-2.5 cb-btn-secondary text-[12px] font-medium inline-flex items-center gap-1"
+                className="h-9 px-3 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5"
               >
-                <Plus className="w-3.5 h-3.5 text-[#0F766E]" />
+                <Plus className="w-4 h-4 text-accent" />
                 <span>新建策略组</span>
               </button>
             </div>
@@ -1351,10 +807,10 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
           {isDraggingPoolOrBatch && (
             <div
               ref={setAllGroupsDropRef}
-              className={`h-11 rounded-xl border-2 border-dashed flex items-center justify-center text-[13px] font-medium transition-colors ${
+              className={`h-12 rounded-xl border-2 border-dashed flex items-center justify-center text-[14px] font-medium transition-colors ${
                 isOverAllGroups
-                  ? 'bg-[#D4E8E5] border-[#0F766E] text-[#0B5A54]'
-                  : 'bg-[#F3F6F6]/90 border-[#9AC4BD] text-[#4C6366]'
+                  ? 'bg-accentSoft border-accent text-accentInk'
+                  : 'bg-surface border-accent/40 text-muted'
               }`}
             >
               拖到此处：加入全部启用策略组
@@ -1362,16 +818,16 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
           )}
 
           {selectedGroups.length === 0 ? (
-            <div className="cb-card p-10 text-center space-y-3">
-              <div className="text-[13px] text-[#4C6366]">
+            <div className="cb-card p-12 text-center space-y-3.5">
+              <div className="text-[14.5px] text-muted">
                 请先在「1. 选策略组」挑选策略组
               </div>
               <button
                 type="button"
                 onClick={onAddGroup}
-                className="h-8 px-4 cb-btn-primary text-[12.5px] font-medium inline-flex items-center gap-1"
+                className="h-10 px-5 cb-btn-primary text-[14px] font-medium inline-flex items-center gap-1.5"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-4 h-4" />
                 <span>新建策略组</span>
               </button>
             </div>
@@ -1380,17 +836,21 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
               items={groupColumnIds}
               strategy={rectSortingStrategy}
             >
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-3.5 items-start">
+              <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-4 items-start">
                 {selectedGroups.map((group, idx) => (
                   <SortableGroupColumn
                     key={group.id}
                     group={group}
+                    isActiveTarget={
+                      !targetIsAll && effectiveTargetGroup?.id === group.id
+                    }
                     otherGroupNames={selectedGroups
                       .filter((x) => x.id !== group.id)
                       .map((x) => x.name)}
                     nodeTypeByName={nodeTypeByName}
                     canMoveUp={idx > 0}
                     canMoveDown={idx < selectedGroups.length - 1}
+                    onSelectTarget={() => setTargetGroupId(group.id)}
                     onMoveUp={() => {
                       if (idx > 0) {
                         onChangeGroups(arrayMove(selectedGroups, idx, idx - 1));
@@ -1402,7 +862,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
                       }
                     }}
                     onMobilePickNodes={(gid) => {
-                      setMobileTargetGroupId(gid);
+                      setTargetGroupId(gid);
                       setMobilePane('pool');
                     }}
                     onMoveProxy={handleMoveProxy}
@@ -1433,9 +893,9 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
 
       <DragOverlay dropAnimation={null}>
         {activeDrag ? (
-          <div className="px-3 py-1.5 rounded-lg bg-[#F3F6F6] border border-[#0F766E] shadow-lg text-[12.5px] font-medium text-[#1B2C2E] inline-flex items-center gap-1.5 pointer-events-none">
-            <Check className="w-3.5 h-3.5 text-[#0F766E]" />
-            <span className="truncate max-w-[240px]">{activeDrag.label}</span>
+          <div className="px-3.5 py-2 rounded-xl bg-surface border border-accent shadow-lg text-[13.5px] font-medium text-ink inline-flex items-center gap-2 pointer-events-none">
+            <Check className="w-4 h-4 text-accent" />
+            <span className="truncate max-w-[260px]">{activeDrag.label}</span>
           </div>
         ) : null}
       </DragOverlay>

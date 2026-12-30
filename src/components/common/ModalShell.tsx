@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export interface ModalShellProps {
@@ -16,38 +17,59 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   subtitle,
   onClose,
   disabled = false,
-  maxWidthClass = 'max-w-lg',
+  maxWidthClass = 'max-w-xl',
   children,
   footer,
 }) => {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => setVisible(true));
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
+
+  const triggerClose = useCallback(() => {
+    if (disabled) return;
+    setVisible(false);
+    window.setTimeout(() => {
+      onClose();
+    }, 280);
+  }, [disabled, onClose]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !disabled) {
         e.preventDefault();
-        onClose();
+        triggerClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, disabled]);
+  }, [triggerClose, disabled]);
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1B2C2E]/28 backdrop-blur-[2px] p-0 sm:p-4"
+      className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/35 dark:bg-black/72 backdrop-blur-md p-0 sm:p-4 transition-opacity duration-300 ease-out ${
+        visible ? 'opacity-100' : 'opacity-0'
+      }`}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !disabled) onClose();
+        if (e.target === e.currentTarget && !disabled) triggerClose();
       }}
     >
       <div
-        className={`w-full ${maxWidthClass} bg-[#F3F6F6] border-t sm:border border-[#C4D2D0] rounded-t-2xl sm:rounded-2xl shadow-xl flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden`}
+        className={`w-full ${maxWidthClass} cb-popover rounded-b-none sm:rounded-[24px] rounded-t-[24px] flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden transition-all duration-[360ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          visible
+            ? 'opacity-100 translate-y-0 scale-100'
+            : 'opacity-0 translate-y-6 sm:translate-y-5 sm:scale-[0.94]'
+        }`}
       >
-        <div className="px-4 sm:px-5 py-3 sm:py-3.5 border-b border-[#C4D2D0] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 sm:px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <h3 className="text-[15px] font-semibold text-[#1B2C2E] truncate">
+            <h3 className="text-[17px] font-semibold text-ink truncate">
               {title}
             </h3>
             {subtitle && (
-              <p className="text-[12px] text-[#4C6366] truncate mt-0.5">
+              <p className="text-[13.5px] text-muted truncate mt-0.5">
                 {subtitle}
               </p>
             )}
@@ -55,24 +77,25 @@ export const ModalShell: React.FC<ModalShellProps> = ({
           <button
             type="button"
             disabled={disabled}
-            onClick={onClose}
+            onClick={triggerClose}
             aria-label="关闭"
-            className="h-8 w-8 sm:h-7 sm:w-7 rounded-lg inline-flex items-center justify-center text-[#4C6366] hover:text-[#1B2C2E] hover:bg-[#DCE5E4] shrink-0 transition-colors"
+            className="h-9 w-9 rounded-full inline-flex items-center justify-center text-muted hover:text-ink hover:bg-hover shrink-0 transition-colors"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-4 sm:p-5 overflow-y-auto overscroll-y-contain flex-1">
+        <div className="p-5 sm:p-6 overflow-y-auto overscroll-y-contain flex-1">
           {children}
         </div>
 
         {footer && (
-          <div className="px-4 sm:px-5 py-3 border-t border-[#C4D2D0] bg-[#E8EEED] flex flex-wrap items-center justify-end gap-2 shrink-0 safe-pb">
+          <div className="px-5 sm:px-6 py-3.5 border-t border-line bg-panel flex flex-wrap items-center justify-end gap-2.5 shrink-0 safe-pb">
             {footer}
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

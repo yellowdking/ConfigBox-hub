@@ -3,6 +3,7 @@ import { RefreshCw, Trash2 } from 'lucide-react';
 import { authApi } from '../../authApi';
 import { formatError } from '../../api';
 import { ModalShell } from '../common/ModalShell';
+import { SpotlightCard } from '../common/Motion';
 import type { AdminOverview, AdminUserMeta, AuthUser } from '../../types';
 
 export interface AdminViewProps {
@@ -63,13 +64,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   if (!overview) {
     return (
-      <div className="py-12 text-center text-[13px] text-[#4C6366]">加载中...</div>
+      <div className="py-12 text-center text-[15px] text-muted">加载中...</div>
     );
   }
 
   return (
-    <div className="space-y-3 md:space-y-4">
-      <div className="cb-card p-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-4">
+      <SpotlightCard staggerIndex={0} className="cb-card p-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
@@ -79,10 +80,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 !overview.registrationEnabled,
               )
             }
-            className={`h-8 px-3 rounded-lg text-[12.5px] font-medium border ${
+            className={`h-10 px-4 rounded-xl text-[14px] font-medium border ${
               overview.registrationEnabled
                 ? 'cb-badge-emerald'
-                : 'cb-btn-secondary text-[#6F8588]'
+                : 'cb-btn-secondary text-subtle'
             }`}
           >
             开放注册：{overview.registrationEnabled ? '开启' : '关闭'}
@@ -95,10 +96,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 !overview.globalPushEnabled,
               )
             }
-            className={`h-8 px-3 rounded-lg text-[12.5px] font-medium border ${
+            className={`h-10 px-4 rounded-xl text-[14px] font-medium border ${
               overview.globalPushEnabled
                 ? 'cb-badge-emerald'
-                : 'cb-btn-secondary text-[#6F8588]'
+                : 'cb-btn-secondary text-subtle'
             }`}
           >
             全局推送：{overview.globalPushEnabled ? '开启' : '关闭'}
@@ -108,47 +109,195 @@ export const AdminView: React.FC<AdminViewProps> = ({
         <button
           type="button"
           onClick={() => void loadOverview()}
-          className="h-8 px-3 cb-btn-secondary text-[12.5px] inline-flex items-center gap-1"
+          className="h-10 px-4 cb-btn-secondary text-[14px] font-medium inline-flex items-center gap-1.5"
         >
-          <RefreshCw className="w-3.5 h-3.5" />
+          <RefreshCw className="w-4 h-4" />
           <span>刷新</span>
         </button>
+      </SpotlightCard>
+
+      {/* Mobile User Cards */}
+      <div className="md:hidden space-y-3">
+        {overview.users.map((u) => {
+          const isSelf = u.id === currentUser.id;
+          return (
+            <div key={u.id} className="cb-card p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[15.5px] font-bold text-ink truncate">
+                    {u.username}
+                  </span>
+                  {u.role === 'admin' && (
+                    <span className="px-2 py-0.5 rounded-md cb-badge-jade text-[12px] shrink-0">
+                      管理员
+                    </span>
+                  )}
+                  {u.isDisabled && (
+                    <span className="px-2 py-0.5 rounded-md cb-badge-rose text-[12px] shrink-0">
+                      已停用
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void authApi
+                      .adminSetCanPush(u.id, !u.canPush)
+                      .then(() => loadOverview())
+                      .then(() => onNotify('已更新'))
+                      .catch((err) => onNotify(formatError(err), true))
+                  }
+                  className={`h-8 px-3 rounded-lg text-[12.5px] font-medium border shrink-0 ${
+                    u.canPush
+                      ? 'cb-badge-emerald'
+                      : 'cb-btn-secondary text-subtle'
+                  }`}
+                >
+                  推送：{u.canPush ? '允许' : '禁止'}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+                {u.totpEnabled && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void authApi
+                        .adminDisableTotp(u.id)
+                        .then(() => loadOverview())
+                        .then(() => onNotify('已关闭 2FA'))
+                        .catch((err) => onNotify(formatError(err), true))
+                    }
+                    className="px-2.5 py-1 rounded-lg cb-badge-ice text-[12px]"
+                  >
+                    关闭 2FA
+                  </button>
+                )}
+                {u.passkeyCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void authApi
+                        .adminClearPasskeys(u.id)
+                        .then(() => loadOverview())
+                        .then(() => onNotify('已清除 Passkey'))
+                        .catch((err) => onNotify(formatError(err), true))
+                    }
+                    className="px-2.5 py-1 rounded-lg cb-badge-ice text-[12px]"
+                  >
+                    清除 Passkey ({u.passkeyCount})
+                  </button>
+                )}
+                {!u.totpEnabled && u.passkeyCount === 0 && (
+                  <span className="text-subtle">验证：密码</span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-line">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetTarget(u);
+                    setTempPassword('');
+                  }}
+                  className="h-9 px-3 cb-btn-secondary text-[13px] font-medium"
+                >
+                  重置密码
+                </button>
+                {!isSelf && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void authApi
+                          .adminSetDisabled(u.id, !u.isDisabled)
+                          .then(() => loadOverview())
+                          .then(() => onNotify('已更新'))
+                          .catch((err) => onNotify(formatError(err), true))
+                      }
+                      className="h-9 px-3 cb-btn-secondary text-[13px] font-medium"
+                    >
+                      {u.isDisabled ? '启用' : '停用'}
+                    </button>
+                    {deleteTargetId === u.id ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void authApi
+                              .adminDeleteUser(u.id)
+                              .then(() => {
+                                setDeleteTargetId(null);
+                                return loadOverview();
+                              })
+                              .then(() => onNotify('已删除'))
+                              .catch((err) => onNotify(formatError(err), true))
+                          }
+                          className="h-9 px-3 rounded-xl bg-rose-600 text-white text-[13px]"
+                        >
+                          确认
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTargetId(null)}
+                          className="h-9 px-3 cb-btn-secondary text-[13px]"
+                        >
+                          取消
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTargetId(u.id)}
+                        className="h-9 px-3 rounded-xl text-[13px] text-danger bg-dangerSoft inline-flex items-center gap-1 ml-auto"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        <span>删除</span>
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
-      <div className="cb-card overflow-hidden">
+      {/* Desktop User Table */}
+      <div className="hidden md:block cb-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-[#C4D2D0] bg-[#E8EEED] text-[12px] font-semibold text-[#4C6366]">
-                <th className="py-2.5 px-4">用户</th>
-                <th className="py-2.5 px-3">推送权限</th>
-                <th className="py-2.5 px-3">验证方式</th>
-                <th className="py-2.5 px-4 text-right">操作</th>
+              <tr className="border-b border-line bg-panel text-[13.5px] font-semibold text-muted">
+                <th className="py-3.5 px-5">用户</th>
+                <th className="py-3.5 px-4">推送权限</th>
+                <th className="py-3.5 px-4">验证方式</th>
+                <th className="py-3.5 px-5 text-right">操作</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#C4D2D0]/80">
+            <tbody className="divide-y divide-line text-[14px]">
               {overview.users.map((u) => {
                 const isSelf = u.id === currentUser.id;
                 return (
-                  <tr key={u.id} className="hover:bg-[#E8EEED]/50">
-                    <td className="py-2.5 px-4">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[13.5px] font-semibold text-[#1B2C2E]">
+                  <tr key={u.id} className="hover:bg-panel/50">
+                    <td className="py-3.5 px-5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[15px] font-semibold text-ink">
                           {u.username}
                         </span>
                         {u.role === 'admin' && (
-                          <span className="px-1.5 py-0.5 rounded cb-badge-jade text-[10.5px]">
+                          <span className="px-2 py-0.5 rounded-md cb-badge-jade text-[12px]">
                             管理员
                           </span>
                         )}
                         {u.isDisabled && (
-                          <span className="px-1.5 py-0.5 rounded cb-badge-rose text-[10.5px]">
+                          <span className="px-2 py-0.5 rounded-md cb-badge-rose text-[12px]">
                             已停用
                           </span>
                         )}
                       </div>
                     </td>
-                    <td className="py-2.5 px-3">
+                    <td className="py-3.5 px-4">
                       <button
                         type="button"
                         onClick={() =>
@@ -158,17 +307,17 @@ export const AdminView: React.FC<AdminViewProps> = ({
                             .then(() => onNotify('已更新'))
                             .catch((err) => onNotify(formatError(err), true))
                         }
-                        className={`h-7 px-2.5 rounded-lg text-[12px] font-medium border ${
+                        className={`h-9 px-3.5 rounded-xl text-[13px] font-medium border ${
                           u.canPush
                             ? 'cb-badge-emerald'
-                            : 'cb-btn-secondary text-[#6F8588]'
+                            : 'cb-btn-secondary text-subtle'
                         }`}
                       >
                         {u.canPush ? '允许' : '禁止'}
                       </button>
                     </td>
-                    <td className="py-2.5 px-3 text-[12px] text-[#4C6366]">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                    <td className="py-3.5 px-4 text-[13px] text-muted">
+                      <div className="flex flex-wrap items-center gap-2">
                         {u.totpEnabled && (
                           <button
                             type="button"
@@ -179,7 +328,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                 .then(() => onNotify('已关闭 2FA'))
                                 .catch((err) => onNotify(formatError(err), true))
                             }
-                            className="px-2 py-0.5 rounded cb-badge-ice text-[11px]"
+                            className="px-2.5 py-1 rounded-lg cb-badge-ice text-[12.5px]"
                             title="点击关闭 2FA"
                           >
                             关闭 2FA
@@ -195,26 +344,26 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                 .then(() => onNotify('已清除 Passkey'))
                                 .catch((err) => onNotify(formatError(err), true))
                             }
-                            className="px-2 py-0.5 rounded cb-badge-ice text-[11px]"
+                            className="px-2.5 py-1 rounded-lg cb-badge-ice text-[12.5px]"
                             title="点击清除 Passkey"
                           >
                             清除 Passkey ({u.passkeyCount})
                           </button>
                         )}
                         {!u.totpEnabled && u.passkeyCount === 0 && (
-                          <span className="text-[#6F8588]">密码</span>
+                          <span className="text-subtle">密码</span>
                         )}
                       </div>
                     </td>
-                    <td className="py-2.5 px-4">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td className="py-3.5 px-5">
+                      <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
                           onClick={() => {
                             setResetTarget(u);
                             setTempPassword('');
                           }}
-                          className="h-7 px-2.5 cb-btn-secondary text-[12px]"
+                          className="h-9 px-3.5 cb-btn-secondary text-[13px] font-medium"
                         >
                           重置密码
                         </button>
@@ -229,7 +378,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                   .then(() => onNotify('已更新'))
                                   .catch((err) => onNotify(formatError(err), true))
                               }
-                              className="h-7 px-2.5 cb-btn-secondary text-[12px]"
+                              className="h-9 px-3.5 cb-btn-secondary text-[13px] font-medium"
                             >
                               {u.isDisabled ? '启用' : '停用'}
                             </button>
@@ -247,14 +396,14 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                       .then(() => onNotify('已删除'))
                                       .catch((err) => onNotify(formatError(err), true))
                                   }
-                                  className="h-7 px-2 rounded-lg bg-[#AA303B] text-white text-[12px]"
+                                  className="h-9 px-3 rounded-xl bg-rose-600 text-white text-[13px]"
                                 >
                                   确认
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setDeleteTargetId(null)}
-                                  className="h-7 px-2 cb-btn-secondary text-[12px]"
+                                  className="h-9 px-3 cb-btn-secondary text-[13px]"
                                 >
                                   取消
                                 </button>
@@ -264,9 +413,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                 type="button"
                                 onClick={() => setDeleteTargetId(u.id)}
                                 title="删除"
-                                className="h-7 w-7 rounded-lg inline-flex items-center justify-center text-[#6F8588] hover:text-[#AA303B] hover:bg-[#F4DFE0]"
+                                className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-subtle hover:text-danger hover:bg-dangerSoft"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="w-4 h-4" />
                               </button>
                             )}
                           </>
@@ -291,7 +440,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
               <button
                 type="button"
                 onClick={() => setResetTarget(null)}
-                className="h-8 px-3.5 cb-btn-secondary text-[13px]"
+                className="h-10 px-4 cb-btn-secondary text-[14px]"
               >
                 取消
               </button>
@@ -299,7 +448,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 type="submit"
                 form="admin-reset-pw-form"
                 disabled={tempPassword.length < 6}
-                className="h-8 px-4 cb-btn-primary text-[13px]"
+                className="h-10 px-5 cb-btn-primary text-[14px] font-semibold"
               >
                 确认重置
               </button>
@@ -313,7 +462,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
               value={tempPassword}
               onChange={(e) => setTempPassword(e.target.value)}
               placeholder="设置临时密码"
-              className="cb-input w-full h-9 px-3 text-[13px]"
+              className="cb-input w-full h-10 px-3.5 text-[14px]"
             />
           </form>
         </ModalShell>

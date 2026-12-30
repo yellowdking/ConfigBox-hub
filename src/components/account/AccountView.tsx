@@ -13,6 +13,7 @@ import { authApi } from '../../authApi';
 import { formatError } from '../../api';
 import { copyToClipboard } from '../../utils/clipboard';
 import { QrCodeSvg } from '../common/QrCodeSvg';
+import { SpotlightCard } from '../common/Motion';
 import type { AuthUser, PasskeyItem, WorkspaceSnapshot } from '../../types';
 
 export interface AccountViewProps {
@@ -176,49 +177,49 @@ export const AccountView: React.FC<AccountViewProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {/* Profile & Subscription */}
-      <section className="cb-card p-4 space-y-4">
+      <SpotlightCard staggerIndex={0} className="cb-card p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-[15px] font-semibold text-[#1B2C2E]">
+            <div className="text-[17px] font-bold text-ink">
               {user.username}
             </div>
-            <div className="text-[12px] text-[#6F8588]">
+            <div className="text-[13px] text-subtle mt-0.5">
               {user.role === 'admin' ? '管理员' : '普通用户'}
             </div>
           </div>
           <button
             type="button"
             onClick={() => void onLogout()}
-            className="h-8 px-3 cb-btn-secondary text-[12.5px] font-medium inline-flex items-center gap-1.5"
+            className="h-9 px-3.5 cb-btn-secondary text-[13.5px] font-medium inline-flex items-center gap-1.5"
           >
-            <LogOut className="w-3.5 h-3.5" />
+            <LogOut className="w-4 h-4" />
             <span>退出</span>
           </button>
         </div>
 
-        <div className="border-t border-[#C4D2D0] pt-3.5 space-y-2.5">
+        <div className="border-t border-line pt-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-[13px] font-medium text-[#1B2C2E]">订阅地址</span>
+            <span className="text-[14px] font-medium text-ink">订阅地址</span>
             <button
               type="button"
               onClick={() => void handleToggleSub()}
-              className={`h-8 px-3 rounded-lg text-[12.5px] font-medium border ${
-                snapshot.subEnabled ? 'cb-badge-emerald' : 'cb-btn-secondary text-[#6F8588]'
+              className={`h-9 px-3.5 rounded-xl text-[13.5px] font-medium border ${
+                snapshot.subEnabled ? 'cb-badge-emerald' : 'cb-btn-secondary text-subtle'
               }`}
             >
               {snapshot.subEnabled ? '已开启' : '已关闭'}
             </button>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-[13px] text-[#4C6366]">重置订阅链接</span>
+            <span className="text-[14px] text-muted">重置订阅链接</span>
             {confirmResetSub ? (
-              <div className="flex items-center gap-1.5">
-                <button type="button" onClick={() => void handleResetSub()} className="h-7 px-2.5 rounded-lg bg-[#AA303B] text-white text-[12px]">
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => void handleResetSub()} className="h-9 px-3 rounded-xl bg-rose-600 text-white text-[13px] font-medium">
                   确认
                 </button>
-                <button type="button" onClick={() => setConfirmResetSub(false)} className="h-7 px-2.5 cb-btn-secondary text-[12px]">
+                <button type="button" onClick={() => setConfirmResetSub(false)} className="h-9 px-3 cb-btn-secondary text-[13px]">
                   取消
                 </button>
               </div>
@@ -226,123 +227,123 @@ export const AccountView: React.FC<AccountViewProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmResetSub(true)}
-                className="h-8 px-3 cb-btn-secondary text-[12.5px] inline-flex items-center gap-1"
+                className="h-9 px-3.5 cb-btn-secondary text-[13.5px] inline-flex items-center gap-1.5"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
+                <RefreshCw className="w-4 h-4" />
                 <span>重置</span>
               </button>
             )}
           </div>
         </div>
 
-        <div className="border-t border-[#C4D2D0] pt-3.5 flex items-center justify-between">
-          <span className="text-[13px] font-medium text-[#1B2C2E]">接收他人推送</span>
+        <div className="border-t border-line pt-4 flex items-center justify-between">
+          <span className="text-[14px] font-medium text-ink">接收他人推送</span>
           <button
             type="button"
             onClick={() => void handleToggleReceivePush()}
-            className={`h-8 px-3 rounded-lg text-[12.5px] font-medium border ${
-              user.allowReceivePush ? 'cb-badge-emerald' : 'cb-btn-secondary text-[#6F8588]'
+            className={`h-9 px-3.5 rounded-xl text-[13.5px] font-medium border ${
+              user.allowReceivePush ? 'cb-badge-emerald' : 'cb-btn-secondary text-subtle'
             }`}
           >
             {user.allowReceivePush ? '已允许' : '已拒绝'}
           </button>
         </div>
 
-        <div className="border-t border-[#C4D2D0] pt-3.5 space-y-2.5">
+        <div className="border-t border-line pt-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-[13px] font-medium text-[#1B2C2E]">恢复密钥</span>
+            <span className="text-[14px] font-medium text-ink">恢复密钥</span>
             <button
               type="button"
               onClick={() => void handleRegenRecovery()}
-              className="h-8 px-3 cb-btn-secondary text-[12.5px]"
+              className="h-9 px-3.5 cb-btn-secondary text-[13.5px]"
             >
               重新生成
             </button>
           </div>
           {recoveryKey && (
-            <div className="cb-panel p-2.5 flex items-center gap-2">
-              <span className="font-mono text-[11.5px] break-all flex-1 select-all">
+            <div className="cb-panel p-3 flex items-center gap-2">
+              <span className="font-mono text-[13px] break-all flex-1 select-all">
                 {recoveryKey}
               </span>
               <button
                 type="button"
                 onClick={() => void copyToClipboard(recoveryKey).then(() => onNotify('已复制'))}
                 title="复制"
-                className="h-7 w-7 rounded inline-flex items-center justify-center text-[#4C6366] hover:text-[#0F766E] shrink-0"
+                className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-muted hover:text-accent shrink-0"
               >
-                <Copy className="w-3.5 h-3.5" />
+                <Copy className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={() => setRecoveryKey(null)}
-                className="h-7 px-2 cb-btn-secondary text-[11.5px] shrink-0"
+                className="h-8 px-2.5 cb-btn-secondary text-[12.5px] shrink-0"
               >
                 收起
               </button>
             </div>
           )}
         </div>
-      </section>
+      </SpotlightCard>
 
       {/* Password */}
-      <section className="cb-card p-4 space-y-3.5">
-        <h2 className="text-[14.5px] font-semibold text-[#1B2C2E]">修改密码</h2>
-        <form onSubmit={handleChangePassword} className="space-y-2.5">
+      <SpotlightCard staggerIndex={1} className="cb-card p-5 space-y-4">
+        <h2 className="text-[16px] font-semibold text-ink">修改密码</h2>
+        <form onSubmit={handleChangePassword} className="space-y-3">
           <input
             type="password"
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
             placeholder="当前密码"
-            className="cb-input w-full h-9 px-3 text-[13px]"
+            className="cb-input w-full h-10 px-3.5 text-[14px]"
           />
           <input
             type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             placeholder="新密码"
-            className="cb-input w-full h-9 px-3 text-[13px]"
+            className="cb-input w-full h-10 px-3.5 text-[14px]"
           />
           <button
             type="submit"
             disabled={changingPw || !currentPassword || newPassword.length < 6}
-            className="h-9 px-4 cb-btn-primary text-[13px] font-medium"
+            className="h-10 px-5 cb-btn-primary text-[14px] font-semibold"
           >
             更新密码
           </button>
         </form>
-      </section>
+      </SpotlightCard>
 
       {/* 2FA */}
-      <section className="cb-card p-4 space-y-3.5">
+      <SpotlightCard staggerIndex={2} className="cb-card p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <h2 className="text-[14.5px] font-semibold text-[#1B2C2E] inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-[#0F766E]" />
+            <h2 className="text-[16px] font-semibold text-ink inline-flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-accent" />
               <span>两步验证</span>
             </h2>
             {user.totpEnabled && (
-              <span className="px-1.5 py-0.5 rounded cb-badge-emerald text-[11px] font-medium">
+              <span className="px-2 py-0.5 rounded-md cb-badge-emerald text-[12px] font-medium">
                 已开启
               </span>
             )}
           </div>
           {user.totpEnabled ? (
             confirmDisableTotp ? (
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setConfirmDisableTotp(false);
                     void handleDisableTotp();
                   }}
-                  className="h-8 px-2.5 rounded-lg bg-[#AA303B] text-white text-[12px] font-medium"
+                  className="h-9 px-3 rounded-xl bg-rose-600 text-white text-[13px] font-medium"
                 >
                   确认关闭
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmDisableTotp(false)}
-                  className="h-8 px-2.5 cb-btn-secondary text-[12px]"
+                  className="h-9 px-3 cb-btn-secondary text-[13px]"
                 >
                   取消
                 </button>
@@ -351,7 +352,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmDisableTotp(true)}
-                className="h-8 px-3 cb-btn-secondary text-[12.5px] text-[#AA303B]"
+                className="h-9 px-3.5 cb-btn-secondary text-[13.5px] text-danger"
               >
                 关闭两步验证
               </button>
@@ -360,7 +361,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
             <button
               type="button"
               onClick={() => void handleStartTotp()}
-              className="h-8 px-3 cb-btn-primary text-[12.5px]"
+              className="h-9 px-4 cb-btn-primary text-[13.5px] font-semibold"
             >
               开启
             </button>
@@ -368,25 +369,25 @@ export const AccountView: React.FC<AccountViewProps> = ({
         </div>
 
         {totpSetup && (
-          <form onSubmit={handleConfirmTotp} className="space-y-3">
-            <div className="flex flex-col items-center gap-2.5 cb-panel p-3">
-              <QrCodeSvg value={totpSetup.otpauthUrl} size={160} />
-              <div className="font-mono text-[11.5px] text-[#4C6366] break-all select-all">
+          <form onSubmit={handleConfirmTotp} className="space-y-3.5">
+            <div className="flex flex-col items-center gap-3 cb-panel p-4">
+              <QrCodeSvg value={totpSetup.otpauthUrl} size={180} />
+              <div className="font-mono text-[13px] text-muted break-all select-all">
                 {totpSetup.secret}
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <input
                 type="text"
                 value={totpCode}
                 onChange={(e) => setTotpCode(e.target.value)}
                 placeholder="6 位验证码"
-                className="cb-input flex-1 h-9 px-3 font-mono text-[13px]"
+                className="cb-input flex-1 h-10 px-3.5 font-mono text-[14px]"
               />
               <button
                 type="submit"
                 disabled={totpCode.trim().length < 6}
-                className="h-9 px-4 cb-btn-primary text-[13px]"
+                className="h-10 px-5 cb-btn-primary text-[14px] font-semibold"
               >
                 确认
               </button>
@@ -395,95 +396,95 @@ export const AccountView: React.FC<AccountViewProps> = ({
         )}
 
         {backupCodes && (
-          <div className="cb-panel p-3 space-y-2">
+          <div className="cb-panel p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[12px] font-medium text-[#1B2C2E]">备用码</span>
+              <span className="text-[13.5px] font-medium text-ink">备用码</span>
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() =>
                     void copyToClipboard(backupCodes.join('\n')).then(() => onNotify('已复制'))
                   }
-                  className="text-[12px] text-[#0F766E] inline-flex items-center gap-1"
+                  className="text-[13px] text-accent inline-flex items-center gap-1"
                 >
-                  <Check className="w-3.5 h-3.5" />
+                  <Check className="w-4 h-4" />
                   <span>复制全部</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setBackupCodes(null)}
-                  className="h-6 px-2 cb-btn-secondary text-[11.5px]"
+                  className="h-7 px-2.5 cb-btn-secondary text-[12.5px]"
                 >
                   收起
                 </button>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-1.5 font-mono text-[12px] text-[#1B2C2E]">
+            <div className="grid grid-cols-2 gap-2 font-mono text-[13px] text-ink">
               {backupCodes.map((c) => (
                 <div key={c}>{c}</div>
               ))}
             </div>
           </div>
         )}
-      </section>
+      </SpotlightCard>
 
       {/* Passkey */}
-      <section className="cb-card p-4 space-y-3.5">
+      <SpotlightCard staggerIndex={3} className="cb-card p-5 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-[14.5px] font-semibold text-[#1B2C2E] inline-flex items-center gap-1.5">
-            <KeyRound className="w-4 h-4 text-[#0F766E]" />
+          <h2 className="text-[16px] font-semibold text-ink inline-flex items-center gap-2">
+            <KeyRound className="w-4 h-4 text-accent" />
             <span>Passkey</span>
           </h2>
           {!passkeyAllowed && (
-            <span className="text-[11.5px] text-[#6F8588]">需 HTTPS 域名</span>
+            <span className="text-[12.5px] text-subtle">需 HTTPS 域名</span>
           )}
         </div>
 
         {passkeyAllowed && (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <input
               type="text"
               value={pkName}
               onChange={(e) => setPkName(e.target.value)}
               placeholder="设备名称"
-              className="cb-input flex-1 h-9 px-3 text-[13px]"
+              className="cb-input flex-1 h-10 px-3.5 text-[14px]"
             />
             <button
               type="button"
               onClick={() => void handleAddPasskey()}
-              className="h-9 px-3 cb-btn-primary text-[12.5px] inline-flex items-center gap-1 shrink-0"
+              className="h-10 px-4 cb-btn-primary text-[13.5px] font-semibold inline-flex items-center gap-1.5 shrink-0"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-4 h-4" />
               <span>添加</span>
             </button>
           </div>
         )}
 
         {passkeys.length === 0 ? (
-          <div className="cb-panel py-5 text-center text-[12.5px] text-[#6F8588]">
+          <div className="cb-panel py-6 text-center text-[13.5px] text-subtle">
             未绑定
           </div>
         ) : (
           <div className="space-y-2">
             {passkeys.map((pk) => (
-              <div key={pk.id} className="cb-panel px-3 py-2 flex items-center justify-between">
+              <div key={pk.id} className="cb-panel px-3.5 py-2.5 flex items-center justify-between">
                 <div className="min-w-0">
-                  <div className="text-[13px] font-medium text-[#1B2C2E] truncate">
+                  <div className="text-[14px] font-medium text-ink truncate">
                     {pk.name}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleDeletePasskey(pk.id)}
-                  className="h-7 w-7 rounded inline-flex items-center justify-center text-[#6F8588] hover:text-[#AA303B] hover:bg-[#F4DFE0]"
+                  className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-subtle hover:text-danger hover:bg-dangerSoft"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             ))}
           </div>
         )}
-      </section>
+      </SpotlightCard>
     </div>
   );
 };
