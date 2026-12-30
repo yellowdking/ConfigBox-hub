@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export interface ModalShellProps {
@@ -46,7 +47,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [triggerClose, disabled]);
 
-  return (
+  return createPortal(
     <div
       className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/35 dark:bg-black/72 backdrop-blur-md p-0 sm:p-4 transition-opacity duration-300 ease-out ${
         visible ? 'opacity-100' : 'opacity-0'
@@ -94,6 +95,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

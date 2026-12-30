@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Loader2, SlidersHorizontal } from 'lucide-react';
 import type {
   LatencyState,
@@ -265,11 +266,18 @@ export function SpeedtestSettingsPopover({
   onChange: (patch: Partial<SpeedtestSettings>) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
+    const mobileNow =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(max-width: 639px)').matches;
+    setIsMobile(mobileNow);
+
     const onMouseDown = (e: MouseEvent) => {
+      if (mobileNow) return;
       if (
         containerRef.current &&
         !containerRef.current.contains(e.target as Node)
@@ -288,24 +296,9 @@ export function SpeedtestSettingsPopover({
     };
   }, [open]);
 
-  return (
-    <div ref={containerRef} className="relative">
-      <button
-        type="button"
-        title="测速设置"
-        onClick={() => setOpen((v) => !v)}
-        className={`h-10 w-10 rounded-xl border inline-flex items-center justify-center transition-colors ${
-          open
-            ? 'cb-badge-jade'
-            : 'cb-btn-secondary text-muted hover:text-ink'
-        }`}
-      >
-        <SlidersHorizontal className="w-4 h-4" />
-      </button>
-
-      {open && (
-        <div className="cb-popover-in fixed inset-x-4 bottom-[80px] sm:inset-auto sm:absolute sm:right-0 sm:top-12 z-40 sm:w-80 max-h-[75dvh] overflow-y-auto cb-popover p-4 space-y-3.5">
-          <div className="space-y-1.5">
+  const panelContent = (
+    <>
+      <div className="space-y-1.5">
             <div
               className={`text-[13px] font-medium ${
                 mode === 'full' ? 'text-accentInk' : 'text-muted'
@@ -417,8 +410,50 @@ export function SpeedtestSettingsPopover({
               })}
             </div>
           </div>
-        </div>
-      )}
+    </>
+  );
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        title="测速设置"
+        onClick={() => {
+          setIsMobile(
+            typeof window !== 'undefined' &&
+              window.matchMedia('(max-width: 639px)').matches,
+          );
+          setOpen((v) => !v);
+        }}
+        className={`h-10 w-10 rounded-xl border inline-flex items-center justify-center transition-colors ${
+          open
+            ? 'cb-badge-jade'
+            : 'cb-btn-secondary text-muted hover:text-ink'
+        }`}
+      >
+        <SlidersHorizontal className="w-4 h-4" />
+      </button>
+
+      {open &&
+        (isMobile
+          ? createPortal(
+              <div
+                className="fixed inset-0 z-50 flex items-end bg-black/25 backdrop-blur-[2px] p-3"
+                onMouseDown={(e) => {
+                  if (e.target === e.currentTarget) setOpen(false);
+                }}
+              >
+                <div className="cb-popover-in w-full max-h-[78dvh] overflow-y-auto cb-popover p-4 space-y-3.5 safe-pb">
+                  {panelContent}
+                </div>
+              </div>,
+              document.body,
+            )
+          : (
+              <div className="cb-popover-in absolute right-0 top-12 z-40 w-80 max-h-[75dvh] overflow-y-auto cb-popover p-4 space-y-3.5">
+                {panelContent}
+              </div>
+            ))}
     </div>
   );
 }

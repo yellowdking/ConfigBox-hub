@@ -74,7 +74,7 @@ export const StepFinalPanel: React.FC<StepFinalPanelProps> = ({
       : `${previewBytes} B`;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden overscroll-y-contain p-3.5 md:p-5 gap-4 bg-transparent">
+    <div className="flex-1 min-h-0 flex flex-col md:flex-row md:overflow-hidden p-3.5 md:p-5 gap-4 bg-transparent">
       <div className="w-full md:w-[380px] shrink-0 cb-card p-5 flex flex-col gap-4 md:overflow-y-auto">
         <div>
           <label className="block text-[13px] font-medium text-muted mb-1.5">

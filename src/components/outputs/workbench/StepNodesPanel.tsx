@@ -141,7 +141,7 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
       )}
 
       {mode === 'tags' && (
-        <div className="cb-card p-4 overflow-y-auto overscroll-y-contain flex-1">
+        <div className="cb-card p-4 md:overflow-y-auto flex-1">
           {tagCounts.length === 0 ? (
             <div className="py-12 text-center text-[14px] text-subtle">
               暂无节点标签
@@ -268,7 +268,7 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain space-y-2 pr-0.5">
+          <div className="flex-1 min-h-0 md:overflow-y-auto space-y-2 pr-0.5">
             {filteredPoolNodes.length === 0 ? (
               <div className="cb-card py-12 text-center text-[14px] text-subtle">
                 无匹配节点

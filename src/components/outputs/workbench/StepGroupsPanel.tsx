@@ -297,7 +297,7 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain grid grid-cols-1 md:grid-cols-2 gap-2.5 content-start pr-0.5">
+        <div className="flex-1 min-h-0 md:overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-2.5 content-start pr-0.5">
           {poolGroups.map(({ key, tpl, group, ruleCount }) => {
             const picked = selectedGroupNames.has(group.name);
             return (
@@ -363,7 +363,7 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
           )}
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-3.5 space-y-2 bg-panel">
+        <div className="flex-1 min-h-0 md:overflow-y-auto p-3.5 space-y-2 bg-panel">
           {selectedGroups.length === 0 ? (
             <div className="py-12 text-center text-[14px] text-subtle">
               尚未选择策略组

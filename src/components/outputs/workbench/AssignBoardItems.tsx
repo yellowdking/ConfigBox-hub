@@ -148,7 +148,7 @@ export function DraggableRefChip({
       onClick={onToggle}
       {...attributes}
       {...listeners}
-      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[12.5px] font-medium select-none transition-colors touch-none disabled:opacity-40 ${
+      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[12.5px] font-medium select-none transition-colors md:touch-none disabled:opacity-40 ${
         isDragging ? 'opacity-45' : ''
       } ${
         activeInTarget
@@ -454,7 +454,7 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
       <div
         ref={setDropRef}
         onClick={(e) => e.stopPropagation()}
-        className="p-2.5 max-h-[440px] min-h-[96px] overflow-y-auto overscroll-y-contain space-y-1.5 bg-surface cursor-default"
+        className="p-2.5 min-h-[96px] md:max-h-[520px] md:overflow-y-auto space-y-1.5 bg-surface cursor-default"
       >
         <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
           {group.proxies.length === 0 ? (

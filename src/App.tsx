@@ -825,7 +825,7 @@ export function App() {
 
         {screenKey === 'auth' && authStatus && (
           <div className="relative h-[100dvh] w-screen overflow-y-auto">
-            <div className="fixed top-4 right-4 z-40">
+            <div className="absolute top-4 right-4 z-40">
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -1229,15 +1229,6 @@ export function App() {
         })}
       </nav>
 
-      {/* File Drop Overlay */}
-      {fileDragActive && (
-        <div className="fixed inset-0 z-40 bg-accent/10 backdrop-blur-sm border-2 border-dashed border-accent m-3 rounded-3xl flex items-center justify-center pointer-events-none">
-          <div className="px-6 py-4 rounded-2xl cb-popover text-[16px] font-semibold text-accentInk">
-            松开导入配置或节点
-          </div>
-        </div>
-      )}
-
       {/* Dropped YAML File Import Choice Modal */}
       {droppedFile && (
         <ModalShell
@@ -1315,6 +1306,15 @@ export function App() {
           </div>
         )}
       </AnimatedSwitch>
+
+      {/* File Drop Overlay (always anchored to real viewport) */}
+      {fileDragActive && (
+        <div className="fixed inset-0 z-40 bg-accent/10 backdrop-blur-sm border-2 border-dashed border-accent m-3 rounded-3xl flex items-center justify-center pointer-events-none">
+          <div className="px-6 py-4 rounded-2xl cb-popover text-[16px] font-semibold text-accentInk">
+            松开导入配置或节点
+          </div>
+        </div>
+      )}
 
       {/* Bottom-Right Toast */}
       {toast && (

@@ -740,7 +740,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-3 space-y-2 bg-panel">
+          <div className="flex-1 min-h-0 md:overflow-y-auto p-3 space-y-2 bg-panel">
             {filteredNodes.length === 0 ? (
               <div className="py-12 text-center text-[13.5px] text-subtle">
                 {selectedNodes.length === 0
@@ -764,7 +764,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
 
         {/* Right Kanban Area */}
         <section
-          className={`flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-y-contain p-3.5 md:p-5 space-y-3.5 ${
+          className={`flex-1 min-w-0 min-h-0 md:overflow-y-auto p-3.5 md:p-5 space-y-3.5 ${
             mobilePane === 'groups' ? 'block' : 'hidden md:block'
           }`}
         >
