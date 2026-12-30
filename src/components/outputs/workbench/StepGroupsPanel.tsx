@@ -70,23 +70,23 @@ function SortableSelectedGroupItem({
     <div
       ref={setNodeRef}
       style={style}
-      className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-[#F3F6F6] border border-[#C4D2D0] hover:border-[#A6B9B6] group"
+      className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-surface border border-line hover:border-lineStrong group"
     >
       <span
         {...attributes}
         {...listeners}
-        className="hidden md:inline-flex cursor-grab active:cursor-grabbing text-[#6F8588] hover:text-[#1B2C2E] shrink-0 touch-none"
+        className="hidden md:inline-flex cursor-grab active:cursor-grabbing text-subtle hover:text-ink shrink-0 touch-none"
       >
         <GripVertical className="w-4 h-4" />
       </span>
       <button
         type="button"
         onClick={onEdit}
-        className="flex-1 min-w-0 text-left text-[14px] font-medium text-[#1B2C2E] hover:text-[#0F766E] truncate"
+        className="flex-1 min-w-0 text-left text-[14px] font-medium text-ink hover:text-accent truncate"
       >
         {group.name}
       </button>
-      <span className="px-2 py-0.5 rounded-md bg-[#DCE5E4] text-[11.5px] font-mono text-[#4C6366] shrink-0">
+      <span className="px-2 py-0.5 rounded-md bg-soft text-[11.5px] font-mono text-muted shrink-0">
         {group.type}
       </span>
       <div className="flex md:hidden items-center gap-0.5 shrink-0">
@@ -95,7 +95,7 @@ function SortableSelectedGroupItem({
           disabled={!canMoveUp}
           onClick={onMoveUp}
           title="上移"
-          className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[#6F8588] active:bg-[#DCE5E4] disabled:opacity-30"
+          className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-subtle active:bg-soft disabled:opacity-30"
         >
           <ChevronUp className="w-4 h-4" />
         </button>
@@ -104,7 +104,7 @@ function SortableSelectedGroupItem({
           disabled={!canMoveDown}
           onClick={onMoveDown}
           title="下移"
-          className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[#6F8588] active:bg-[#DCE5E4] disabled:opacity-30"
+          className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-subtle active:bg-soft disabled:opacity-30"
         >
           <ChevronDown className="w-4 h-4" />
         </button>
@@ -113,7 +113,7 @@ function SortableSelectedGroupItem({
         type="button"
         onClick={onEdit}
         title="编辑"
-        className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[#6F8588] hover:text-[#0F766E] hover:bg-[#D4E8E5] shrink-0"
+        className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-subtle hover:text-accent hover:bg-accentSoft shrink-0"
       >
         <Edit3 className="w-4 h-4" />
       </button>
@@ -121,7 +121,7 @@ function SortableSelectedGroupItem({
         type="button"
         onClick={onRemove}
         title="移除"
-        className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[#6F8588] hover:text-[#AA303B] hover:bg-[#F4DFE0] shrink-0"
+        className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-subtle hover:text-danger hover:bg-dangerSoft shrink-0"
       >
         <X className="w-4 h-4" />
       </button>
@@ -187,17 +187,17 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden bg-[#E3EAE9]">
+    <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden bg-transparent">
       {/* Mobile Pool / Selected Switch */}
       <div className="md:hidden shrink-0 px-3 pt-3">
-        <div className="grid grid-cols-2 p-1 rounded-xl bg-[#DCE5E4] border border-[#C4D2D0] gap-1">
+        <div className="grid grid-cols-2 p-1 rounded-xl bg-soft border border-line gap-1">
           <button
             type="button"
             onClick={() => onChangeMobilePane('pool')}
             className={`h-9 rounded-lg text-[13.5px] font-medium transition-colors ${
               mobilePane === 'pool'
-                ? 'bg-[#F3F6F6] shadow-sm border border-[#C4D2D0] text-[#0B5A54] font-semibold'
-                : 'text-[#4C6366]'
+                ? 'bg-surface shadow-sm border border-line text-accentInk font-semibold'
+                : 'text-muted'
             }`}
           >
             策略组池 ({poolGroups.length})
@@ -207,8 +207,8 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
             onClick={() => onChangeMobilePane('selected')}
             className={`h-9 rounded-lg text-[13.5px] font-medium transition-colors ${
               mobilePane === 'selected'
-                ? 'bg-[#F3F6F6] shadow-sm border border-[#C4D2D0] text-[#0B5A54] font-semibold'
-                : 'text-[#4C6366]'
+                ? 'bg-surface shadow-sm border border-line text-accentInk font-semibold'
+                : 'text-muted'
             }`}
           >
             已选策略组 ({selectedGroups.length})
@@ -225,7 +225,7 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
         <div className="cb-card px-4 py-3.5 space-y-3 shrink-0">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="relative w-full sm:flex-1 sm:min-w-[200px] sm:max-w-[320px]">
-              <Search className="w-4 h-4 text-[#6F8588] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={groupSearch}
@@ -240,7 +240,7 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
                 onClick={onSelectAllFromFilter}
                 className="h-9 px-3.5 cb-btn-secondary text-[13.5px] font-medium inline-flex items-center gap-1.5"
               >
-                <Sparkles className="w-4 h-4 text-[#0F766E]" />
+                <Sparkles className="w-4 h-4 text-accent" />
                 <span>全选当前</span>
               </button>
               <button
@@ -248,11 +248,11 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
                 onClick={onOpenCustomRules}
                 className={`h-9 px-3.5 text-[13.5px] font-medium inline-flex items-center gap-1.5 rounded-xl border transition-colors ${
                   customRuleCount > 0
-                    ? 'cb-badge-jade hover:bg-[#C6E0DC]'
+                    ? 'cb-badge-jade hover:bg-accentSoft'
                     : 'cb-btn-secondary'
                 }`}
               >
-                <Plus className="w-4 h-4 text-[#0F766E]" />
+                <Plus className="w-4 h-4 text-accent" />
                 <span>
                   自定义规则{customRuleCount > 0 ? ` (${customRuleCount})` : ''}
                 </span>
@@ -275,7 +275,7 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
               className={`h-8 px-3 rounded-lg border text-[13px] font-medium transition-colors shrink-0 ${
                 groupSourceFilter === 'ALL'
                   ? 'cb-badge-jade font-semibold'
-                  : 'bg-[#E8EEED] border-[#C4D2D0] text-[#4C6366] hover:text-[#1B2C2E]'
+                  : 'bg-panel border-line text-muted hover:text-ink'
               }`}
             >
               全部来源
@@ -288,7 +288,7 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
                 className={`h-8 px-3 rounded-lg border text-[13px] font-medium transition-colors shrink-0 ${
                   groupSourceFilter === t.id
                     ? 'cb-badge-jade font-semibold'
-                    : 'bg-[#E8EEED] border-[#C4D2D0] text-[#4C6366] hover:text-[#1B2C2E]'
+                    : 'bg-panel border-line text-muted hover:text-ink'
                 }`}
               >
                 {t.name} ({t.proxyGroups.length})
@@ -307,20 +307,20 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
                 onClick={() => onTogglePoolGroup(tpl, group)}
                 className={`px-4 py-3 rounded-xl border text-left flex items-center justify-between gap-3 transition-colors ${
                   picked
-                    ? 'bg-[#D4E8E5]/75 border-[#0F766E]'
-                    : 'bg-[#F3F6F6] border-[#C4D2D0] hover:border-[#A6B9B6]'
+                    ? 'bg-accentSoft border-accent'
+                    : 'bg-surface border-line hover:border-lineStrong'
                 }`}
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-[14.5px] font-semibold text-[#1B2C2E] truncate">
+                    <span className="text-[14.5px] font-semibold text-ink truncate">
                       {group.name}
                     </span>
-                    <span className="px-2 py-0.5 rounded-md bg-[#DCE5E4] text-[11.5px] font-mono text-[#4C6366] shrink-0">
+                    <span className="px-2 py-0.5 rounded-md bg-soft text-[11.5px] font-mono text-muted shrink-0">
                       {group.type}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 mt-1 text-[12.5px] text-[#6F8588]">
+                  <div className="flex items-center gap-2 mt-1 text-[12.5px] text-subtle">
                     <span className="truncate">{tpl.name}</span>
                     {ruleCount > 0 && (
                       <span className="shrink-0">· {ruleCount} 条规则</span>
@@ -330,8 +330,8 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
                 <span
                   className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${
                     picked
-                      ? 'bg-[#0F766E] border-[#0F766E] text-white'
-                      : 'bg-[#F3F6F6] border-[#A6B9B6]'
+                      ? 'bg-accent border-accent text-white'
+                      : 'bg-surface border-lineStrong'
                   }`}
                 >
                   {picked && <Check className="w-4 h-4 stroke-[2.5]" />}
@@ -344,28 +344,28 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
 
       {/* Right: Selected Groups */}
       <aside
-        className={`w-full md:w-[360px] flex-1 md:flex-initial min-h-0 shrink-0 bg-[#F3F6F6] md:border-l border-[#C4D2D0] flex-col overflow-hidden mt-3 md:mt-0 ${
+        className={`w-full md:w-[360px] flex-1 md:flex-initial min-h-0 shrink-0 bg-surface md:border-l border-line flex-col overflow-hidden mt-3 md:mt-0 ${
           mobilePane === 'selected' ? 'flex' : 'hidden md:flex'
         }`}
       >
-        <div className="px-4 py-3.5 border-y md:border-t-0 border-[#C4D2D0] flex items-center justify-between">
-          <span className="text-[14.5px] font-semibold text-[#1B2C2E]">
+        <div className="px-4 py-3.5 border-y md:border-t-0 border-line flex items-center justify-between">
+          <span className="text-[14.5px] font-semibold text-ink">
             已选策略组 ({selectedGroups.length})
           </span>
           {selectedGroups.length > 0 && (
             <button
               type="button"
               onClick={onClearSelected}
-              className="text-[13px] font-medium text-[#6F8588] hover:text-[#AA303B]"
+              className="text-[13px] font-medium text-subtle hover:text-danger"
             >
               清空
             </button>
           )}
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-3.5 space-y-2 bg-[#E8EEED]">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-3.5 space-y-2 bg-panel">
           {selectedGroups.length === 0 ? (
-            <div className="py-12 text-center text-[14px] text-[#6F8588]">
+            <div className="py-12 text-center text-[14px] text-subtle">
               尚未选择策略组
             </div>
           ) : (

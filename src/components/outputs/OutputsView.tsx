@@ -7,10 +7,12 @@ import {
   ExternalLink,
   FileCode2,
   Layers,
+  Pencil,
   Plus,
   QrCode,
   RefreshCw,
   Trash2,
+  X,
 } from 'lucide-react';
 import type {
   LatencyState,
@@ -76,6 +78,9 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
   const effectivePort = snapshot.subPort || snapshot.settings.subPort || 17890;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [renamingBusy, setRenamingBusy] = useState(false);
 
   const [importOpen, setImportOpen] = useState(false);
   const [cloneSource, setCloneSource] = useState<OutputSubscription | null>(null);
@@ -93,6 +98,11 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
   const templateById = useMemo(
     () => new Map(snapshot.templates.map((t) => [t.id, t] as const)),
     [snapshot.templates],
+  );
+
+  const existingOutputNames = useMemo(
+    () => snapshot.outputs.map((o) => o.name),
+    [snapshot.outputs],
   );
 
   const subOrigin = getSubscriptionOrigin(effectivePort);
@@ -117,6 +127,33 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
       }, 1500);
     } catch {
       onNotify('复制失败', true);
+    }
+  };
+
+  const startRename = (out: OutputSubscription) => {
+    setRenamingId(out.id);
+    setRenameDraft(out.name);
+  };
+
+  const cancelRename = () => {
+    setRenamingId(null);
+    setRenameDraft('');
+  };
+
+  const commitRename = async (out: OutputSubscription) => {
+    if (renamingBusy) return;
+    const clean = renameDraft.trim();
+    if (!clean || clean === out.name) {
+      cancelRename();
+      return;
+    }
+    setRenamingBusy(true);
+    try {
+      const ok = await onUpdateOutput({ ...out, name: clean });
+      if (ok) onNotify('已重命名');
+    } finally {
+      setRenamingBusy(false);
+      setRenamingId(null);
     }
   };
 
@@ -145,20 +182,18 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
 
   if (workbenchState) {
     return (
-      <>
-        <ConfigWorkbench
-          initial={workbenchState.output}
-          initialStep={workbenchState.step}
-          snapshot={snapshot}
-          latencies={latencies}
-          onSave={(out, isCreate) =>
-            isCreate ? onCreateOutput(out) : onUpdateOutput(out)
-          }
-          onOpenClashImport={onOpenClashImport}
-          onClose={() => setWorkbenchState(null)}
-          onNotify={onNotify}
-        />
-      </>
+      <ConfigWorkbench
+        initial={workbenchState.output}
+        initialStep={workbenchState.step}
+        snapshot={snapshot}
+        latencies={latencies}
+        onSave={(out, isCreate) =>
+          isCreate ? onCreateOutput(out) : onUpdateOutput(out)
+        }
+        onOpenClashImport={onOpenClashImport}
+        onClose={() => setWorkbenchState(null)}
+        onNotify={onNotify}
+      />
     );
   }
 
@@ -170,33 +205,35 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
           <button
             type="button"
             onClick={() => void onToggleSub(!snapshot.subEnabled)}
-            className={`h-10 px-3.5 rounded-xl border text-[13.5px] font-semibold inline-flex items-center gap-2 shrink-0 transition-colors ${
+            className={`h-10 px-4 rounded-full border text-[13.5px] font-semibold inline-flex items-center gap-2 shrink-0 transition-colors ${
               snapshot.subEnabled
                 ? 'cb-badge-emerald'
-                : 'cb-btn-secondary text-[#6F8588]'
+                : 'cb-btn-secondary text-subtle'
             }`}
           >
             <span
-              className={`w-2.5 h-2.5 rounded-full ${
-                snapshot.subEnabled ? 'bg-[#136643]' : 'bg-[#6F8588]'
+              className={`w-2 h-2 rounded-full ${
+                snapshot.subEnabled
+                  ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.65)]'
+                  : 'bg-subtle'
               }`}
             />
             <span>{snapshot.subEnabled ? '订阅已开启' : '订阅已关闭'}</span>
           </button>
 
           {snapshot.subEnabled && activeUrl && (
-            <div className="cb-panel h-10 px-3 inline-flex items-center gap-2 min-w-0 flex-1 sm:flex-initial sm:max-w-[520px]">
-              <span className="font-mono text-[13.5px] text-[#4C6366] truncate select-all min-w-0 flex-1">
+            <div className="cb-panel h-10 px-3.5 inline-flex items-center gap-2 min-w-0 flex-1 sm:flex-initial sm:max-w-[500px]">
+              <span className="font-mono text-[13px] text-muted truncate select-all min-w-0 flex-1">
                 {activeUrl}
               </span>
               <button
                 type="button"
                 onClick={() => void handleCopyUrl(activeUrl, 'active')}
                 title="复制当前订阅链接"
-                className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[#4C6366] hover:text-[#0F766E] hover:bg-[#DCE5E4] shrink-0"
+                className="h-7 w-7 rounded-lg inline-flex items-center justify-center text-muted hover:text-accent hover:bg-hover shrink-0 transition-colors"
               >
                 {copiedKey === 'active' ? (
-                  <Check className="w-4 h-4 text-[#136643]" />
+                  <Check className="w-4 h-4 text-emerald-500" />
                 ) : (
                   <Copy className="w-4 h-4" />
                 )}
@@ -207,7 +244,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
                   setQrTarget({ name: '当前订阅', url: activeUrl })
                 }
                 title="当前订阅二维码"
-                className="h-8 w-8 -mr-1 rounded-lg inline-flex items-center justify-center text-[#4C6366] hover:text-[#0F766E] hover:bg-[#DCE5E4] shrink-0"
+                className="h-7 w-7 -mr-1 rounded-lg inline-flex items-center justify-center text-muted hover:text-accent hover:bg-hover shrink-0 transition-colors"
               >
                 <QrCode className="w-4 h-4" />
               </button>
@@ -222,7 +259,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
                   setConfirmResetToken(false);
                   void onResetSubToken();
                 }}
-                className="h-10 px-3.5 rounded-xl bg-[#AA303B] text-white text-[13.5px] font-medium"
+                className="h-10 px-3.5 rounded-xl bg-rose-600 text-white text-[13.5px] font-medium hover:bg-rose-700"
               >
                 确认重置
               </button>
@@ -240,7 +277,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
               onClick={() => setConfirmResetToken(true)}
               className="h-10 px-3.5 cb-btn-secondary text-[13.5px] font-medium inline-flex items-center gap-1.5 shrink-0"
             >
-              <RefreshCw className="w-4 h-4 text-[#4C6366]" />
+              <RefreshCw className="w-4 h-4 text-muted" />
               <span>重置链接</span>
             </button>
           )}
@@ -251,7 +288,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
               onClick={() => void onOpenClashImport(activeUrl)}
               className="h-10 px-3.5 cb-btn-secondary text-[13.5px] font-medium inline-flex items-center gap-1.5 shrink-0"
             >
-              <ExternalLink className="w-4 h-4 text-[#0F766E]" />
+              <ExternalLink className="w-4 h-4 text-accent" />
               <span>导入 Clash</span>
             </button>
           )}
@@ -263,7 +300,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
             onClick={() => setImportOpen(true)}
             className="flex-1 sm:flex-initial h-10 px-4 cb-btn-secondary text-[14px] font-medium inline-flex items-center justify-center gap-1.5"
           >
-            <Download className="w-4 h-4 text-[#0F766E] shrink-0" />
+            <Download className="w-4 h-4 text-accent shrink-0" />
             <span>导入配置</span>
           </button>
           <button
@@ -277,10 +314,11 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
         </div>
       </div>
 
-      {/* Spacious Config Cards (Unified for Desktop & Mobile) */}
-      <div className="space-y-3.5">
+      {/* Liquid Glass Config Cards */}
+      <div className="space-y-4">
         {snapshot.outputs.map((out) => {
           const isActive = out.id === snapshot.activeOutputId;
+          const isRenaming = renamingId === out.id;
           const subUrl = buildOutputUrl(out);
           const groupNames = getEffectiveGroupNames(out);
           const isConfirmDelete = confirmDeleteId === out.id;
@@ -288,32 +326,88 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
           return (
             <div
               key={out.id}
-              className={`cb-card p-4 md:p-5 space-y-4 transition-colors ${
-                isActive ? 'border-[#0F766E] ring-1 ring-[#0F766E]/25' : ''
+              className={`cb-card p-5 space-y-4 transition-all ${
+                isActive
+                  ? 'cb-card-glow ring-1 ring-accent/35'
+                  : ''
               }`}
             >
               {/* Card Header */}
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span
-                    className={`w-3 h-3 rounded-full shrink-0 transition-colors ${
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!isActive) void onSelectOutput(out.id);
+                    }}
+                    title={isActive ? '当前激活配置' : '设为当前配置'}
+                    className={`w-3.5 h-3.5 rounded-full shrink-0 transition-all ${
                       isActive
-                        ? 'bg-[#0F766E] ring-4 ring-[#D4E8E5]'
-                        : 'bg-[#C4D2D0]'
+                        ? 'bg-accent ring-4 ring-accentSoft shadow-[0_0_10px_rgba(13,148,136,0.45)]'
+                        : 'bg-lineStrong hover:bg-accent/70 cursor-pointer'
                     }`}
                   />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[16.5px] font-bold text-[#1B2C2E] truncate">
-                        {out.name}
-                      </span>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                      {isRenaming ? (
+                        <div className="flex items-center gap-1.5 max-w-sm flex-1 min-w-[200px]">
+                          <input
+                            type="text"
+                            autoFocus
+                            disabled={renamingBusy}
+                            value={renameDraft}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void commitRename(out);
+                              } else if (e.key === 'Escape') {
+                                cancelRename();
+                              }
+                            }}
+                            className="cb-input h-9 px-3 text-[15.5px] font-semibold flex-1 min-w-0"
+                          />
+                          <button
+                            type="button"
+                            disabled={renamingBusy}
+                            onClick={() => void commitRename(out)}
+                            title="保存名称"
+                            className="h-9 w-9 rounded-xl cb-badge-jade inline-flex items-center justify-center shrink-0"
+                          >
+                            <Check className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={renamingBusy}
+                            onClick={cancelRename}
+                            title="取消"
+                            className="h-9 w-9 rounded-xl cb-btn-secondary text-muted inline-flex items-center justify-center shrink-0"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => startRename(out)}
+                          title="点击修改配置名称"
+                          className="group/name inline-flex items-center gap-1.5 min-w-0 max-w-full rounded-lg px-1 -mx-1 py-0.5 hover:bg-hover transition-colors text-left"
+                        >
+                          <span className="text-[17.5px] font-bold text-ink truncate">
+                            {out.name}
+                          </span>
+                          <Pencil className="w-3.5 h-3.5 text-subtle opacity-0 group-hover/name:opacity-100 shrink-0 transition-opacity" />
+                        </button>
+                      )}
+
                       {isActive && (
-                        <span className="px-2 py-0.5 rounded-md cb-badge-jade text-[12px] font-semibold shrink-0">
+                        <span className="px-2.5 py-0.5 rounded-full cb-badge-jade text-[12px] font-semibold shrink-0">
                           当前激活
                         </span>
                       )}
                     </div>
-                    <div className="text-[13px] font-mono text-[#6F8588] truncate mt-0.5">
+                    <div className="text-[13px] font-mono text-subtle truncate mt-0.5">
                       /sub/{out.alias || out.id}.yaml
                     </div>
                   </div>
@@ -323,62 +417,58 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => void onSelectOutput(out.id)}
-                    className="self-start sm:self-center h-8 px-3 cb-btn-secondary text-[13px] font-medium shrink-0"
+                    className="self-start sm:self-center h-8 px-3.5 rounded-full cb-btn-secondary text-[13px] font-medium shrink-0"
                   >
                     设为当前
                   </button>
                 )}
               </div>
 
-              {/* Quick Jump Chips: Strategy Groups & Nodes */}
-              <div className="flex flex-col sm:flex-row gap-2.5">
+              {/* Clean Borderless Metadata Strip */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 border-y border-line">
                 <button
                   type="button"
                   onClick={() => setWorkbenchState({ output: out, step: 0 })}
-                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-[#E8EEED] border border-[#C4D2D0] hover:border-[#0F766E] text-left transition-colors"
+                  className="flex items-center gap-2 flex-wrap text-left min-w-0 group/grp"
                 >
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[12.5px] text-[#6F8588] shrink-0">
-                      策略组
+                  <span className="text-[12.5px] font-medium text-subtle shrink-0">
+                    策略组
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full cb-badge-jade text-[12.5px] font-semibold tabular-nums shrink-0">
+                    {groupNames.length} 组
+                  </span>
+                  {groupNames.slice(0, 5).map((gn) => (
+                    <span
+                      key={gn}
+                      className="px-2.5 py-0.5 rounded-full bg-soft border border-line text-[13px] text-muted group-hover/grp:border-accent/40 truncate max-w-[160px] transition-colors"
+                    >
+                      {gn}
                     </span>
-                    <span className="px-2 py-0.5 rounded-md cb-badge-jade text-[12.5px] font-semibold tabular-nums shrink-0">
-                      {groupNames.length} 组
+                  ))}
+                  {groupNames.length > 5 && (
+                    <span className="text-[12.5px] font-mono text-subtle">
+                      +{groupNames.length - 5}
                     </span>
-                    {groupNames.slice(0, 5).map((gn) => (
-                      <span
-                        key={gn}
-                        className="px-2 py-0.5 rounded-md bg-[#F3F6F6] border border-[#C4D2D0] text-[13px] text-[#4C6366] truncate max-w-[160px]"
-                      >
-                        {gn}
-                      </span>
-                    ))}
-                    {groupNames.length > 5 && (
-                      <span className="text-[12.5px] font-mono text-[#6F8588]">
-                        +{groupNames.length - 5}
-                      </span>
-                    )}
-                  </div>
+                  )}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setWorkbenchState({ output: out, step: 1 })}
-                  className="sm:w-[220px] shrink-0 px-3.5 py-2.5 rounded-xl bg-[#E8EEED] border border-[#C4D2D0] hover:border-[#0F766E] text-left flex items-center justify-between gap-2 transition-colors"
+                  className="self-start sm:self-center px-3 py-1 rounded-full bg-soft border border-line hover:border-accent/50 inline-flex items-center gap-2 text-[13px] shrink-0 transition-colors"
                 >
-                  <span className="text-[12.5px] text-[#6F8588] shrink-0">
-                    节点
-                  </span>
-                  <span className="text-[13.5px] font-semibold text-[#1B2C2E] truncate">
+                  <span className="text-subtle">节点</span>
+                  <span className="font-semibold text-ink">
                     {describeNodeScope(out)}
                   </span>
                 </button>
               </div>
 
-              {/* Action Bar */}
-              <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+              {/* Frosted Action Row (vps-jsq Dock style) */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
                 {isConfirmDelete ? (
                   <div className="w-full flex items-center justify-between gap-3">
-                    <span className="text-[13.5px] font-medium text-[#AA303B]">
+                    <span className="text-[14px] font-medium text-danger">
                       确认删除「{out.name}」？
                     </span>
                     <div className="flex items-center gap-2">
@@ -395,7 +485,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
                           setConfirmDeleteId(null);
                           void onDeleteOutput(out.id);
                         }}
-                        className="h-9 px-3.5 rounded-xl bg-[#AA303B] text-white text-[13px] font-semibold"
+                        className="h-9 px-3.5 rounded-xl bg-rose-600 text-white text-[13px] font-semibold hover:bg-rose-700"
                       >
                         确认删除
                       </button>
@@ -403,7 +493,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
                   </div>
                 ) : (
                   <>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <button
                         type="button"
                         onClick={() =>
@@ -412,62 +502,66 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
                             step: groupNames.length > 0 ? 2 : 0,
                           })
                         }
-                        className="h-9 px-4 cb-btn-primary text-[13.5px] font-semibold inline-flex items-center gap-1.5"
+                        className="h-10 px-4 cb-btn-primary text-[14px] font-semibold inline-flex items-center gap-1.5"
                       >
                         <Layers className="w-4 h-4" />
                         <span>编排配置</span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyUrl(subUrl, out.id)}
-                        className="h-9 px-3 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5"
-                      >
-                        {copiedKey === out.id ? (
-                          <Check className="w-4 h-4 text-[#136643]" />
-                        ) : (
-                          <Copy className="w-4 h-4" />
-                        )}
-                        <span>{copiedKey === out.id ? '已复制' : '复制链接'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setQrTarget({ name: out.name, url: subUrl })}
-                        className="h-9 px-3 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5"
-                      >
-                        <QrCode className="w-4 h-4" />
-                        <span>二维码</span>
-                      </button>
-
-                      {snapshot.subEnabled && (
+                      <div className="cb-action-dock gap-0.5">
                         <button
                           type="button"
-                          onClick={() => void onOpenClashImport(subUrl)}
-                          className="h-9 px-3 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5"
+                          onClick={() => void handleCopyUrl(subUrl, out.id)}
+                          className="cb-dock-btn h-8 px-3 text-[13px] font-medium inline-flex items-center gap-1.5"
                         >
-                          <ExternalLink className="w-4 h-4 text-[#0F766E]" />
-                          <span>导入 Clash</span>
+                          {copiedKey === out.id ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-500" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          <span>{copiedKey === out.id ? '已复制' : '复制链接'}</span>
                         </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => setYamlOutput(out)}
-                        className="h-9 px-3 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5"
-                      >
-                        <FileCode2 className="w-4 h-4" />
-                        <span>YAML</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setCloneSource(out)}
-                        className="h-9 px-3 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5"
-                      >
-                        <CopyPlus className="w-4 h-4" />
-                        <span>克隆</span>
-                      </button>
+                        <span className="h-4 w-px bg-line shrink-0" />
+                        <button
+                          type="button"
+                          onClick={() => setQrTarget({ name: out.name, url: subUrl })}
+                          className="cb-dock-btn h-8 px-3 text-[13px] font-medium inline-flex items-center gap-1.5"
+                        >
+                          <QrCode className="w-3.5 h-3.5" />
+                          <span>二维码</span>
+                        </button>
+                        {snapshot.subEnabled && (
+                          <>
+                            <span className="h-4 w-px bg-line shrink-0" />
+                            <button
+                              type="button"
+                              onClick={() => void onOpenClashImport(subUrl)}
+                              className="cb-dock-btn h-8 px-3 text-[13px] font-medium inline-flex items-center gap-1.5"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5 text-accent" />
+                              <span>导入 Clash</span>
+                            </button>
+                          </>
+                        )}
+                        <span className="h-4 w-px bg-line shrink-0" />
+                        <button
+                          type="button"
+                          onClick={() => setYamlOutput(out)}
+                          className="cb-dock-btn h-8 px-3 text-[13px] font-medium inline-flex items-center gap-1.5"
+                        >
+                          <FileCode2 className="w-3.5 h-3.5" />
+                          <span>YAML</span>
+                        </button>
+                        <span className="h-4 w-px bg-line shrink-0" />
+                        <button
+                          type="button"
+                          onClick={() => setCloneSource(out)}
+                          className="cb-dock-btn h-8 px-3 text-[13px] font-medium inline-flex items-center gap-1.5"
+                        >
+                          <CopyPlus className="w-3.5 h-3.5" />
+                          <span>克隆</span>
+                        </button>
+                      </div>
                     </div>
 
                     <button
@@ -479,7 +573,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
                           ? '至少保留一个配置'
                           : '删除配置'
                       }
-                      className="h-9 px-3 rounded-xl text-[13px] font-medium text-[#6F8588] hover:text-[#AA303B] hover:bg-[#F4DFE0] disabled:opacity-35 disabled:pointer-events-none inline-flex items-center gap-1.5 transition-colors"
+                      className="h-9 px-3 rounded-xl text-[13px] font-medium text-subtle hover:text-danger hover:bg-dangerSoft disabled:opacity-35 disabled:pointer-events-none inline-flex items-center gap-1.5 transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                       <span>删除</span>
@@ -513,6 +607,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
       {cloneSource && (
         <CloneOutputModal
           source={cloneSource}
+          existingNames={existingOutputNames}
           onConfirm={async (newName, clearNodes) => {
             const cloned = await onCloneOutput(
               cloneSource.id,

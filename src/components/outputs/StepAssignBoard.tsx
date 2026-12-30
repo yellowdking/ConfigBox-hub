@@ -541,17 +541,17 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
     >
-      <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden bg-[#E3EAE9]">
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden bg-transparent">
         {/* Mobile View Switcher */}
         <div className="md:hidden shrink-0 px-3 pt-3">
-          <div className="grid grid-cols-2 p-1 rounded-xl bg-[#DCE5E4] border border-[#C4D2D0] gap-1">
+          <div className="grid grid-cols-2 p-1 rounded-xl bg-soft border border-line gap-1">
             <button
               type="button"
               onClick={() => setMobilePane('groups')}
               className={`h-9 rounded-lg text-[13.5px] font-medium transition-colors ${
                 mobilePane === 'groups'
-                  ? 'bg-[#F3F6F6] shadow-sm border border-[#C4D2D0] text-[#0B5A54] font-semibold'
-                  : 'text-[#4C6366]'
+                  ? 'bg-surface shadow-sm border border-line text-accentInk font-semibold'
+                  : 'text-muted'
               }`}
             >
               策略组 ({selectedGroups.length})
@@ -561,8 +561,8 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
               onClick={() => setMobilePane('pool')}
               className={`h-9 rounded-lg text-[13.5px] font-medium transition-colors ${
                 mobilePane === 'pool'
-                  ? 'bg-[#F3F6F6] shadow-sm border border-[#C4D2D0] text-[#0B5A54] font-semibold'
-                  : 'text-[#4C6366]'
+                  ? 'bg-surface shadow-sm border border-line text-accentInk font-semibold'
+                  : 'text-muted'
               }`}
             >
               添加节点 ({selectedNodes.length})
@@ -573,23 +573,23 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
         {/* Left Column: Selected Nodes + Active Target Selector */}
         <aside
           ref={setPoolDropRef}
-          className={`w-full md:w-[340px] lg:w-[360px] flex-1 md:flex-initial min-h-0 shrink-0 bg-[#F3F6F6] md:border-r flex-col overflow-hidden transition-colors mt-3 md:mt-0 ${
+          className={`w-full md:w-[340px] lg:w-[360px] flex-1 md:flex-initial min-h-0 shrink-0 bg-surface md:border-r flex-col overflow-hidden transition-colors mt-3 md:mt-0 ${
             isOverPool
-              ? 'border-[#0F766E] bg-[#D4E8E5]/35'
-              : 'border-[#C4D2D0]'
+              ? 'border-accent bg-accentSoft'
+              : 'border-line'
           } ${mobilePane === 'pool' ? 'flex' : 'hidden md:flex'}`}
         >
           {/* Unified Target Group Selector */}
           {selectedGroups.length > 0 && (
-            <div className="px-3.5 py-2.5 border-y md:border-t-0 border-[#C4D2D0] bg-[#E8EEED] space-y-2 shrink-0">
+            <div className="px-3.5 py-2.5 border-y md:border-t-0 border-line bg-panel space-y-2 shrink-0">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[12.5px] font-semibold text-[#4C6366]">
+                <span className="text-[12.5px] font-semibold text-muted">
                   当前目标组
                 </span>
                 <button
                   type="button"
                   onClick={() => setMobilePane('groups')}
-                  className="md:hidden text-[13px] font-semibold text-[#0F766E]"
+                  className="md:hidden text-[13px] font-semibold text-accent"
                 >
                   完成
                 </button>
@@ -605,8 +605,8 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
                       onClick={() => setTargetGroupId(g.id)}
                       className={`h-8 px-2.5 rounded-lg border text-[12.5px] font-medium shrink-0 transition-colors ${
                         active
-                          ? 'bg-[#0F766E] border-[#0F766E] text-white'
-                          : 'bg-[#F3F6F6] border-[#C4D2D0] text-[#1B2C2E] hover:border-[#0F766E]'
+                          ? 'bg-accent border-accent text-white'
+                          : 'bg-surface border-line text-ink hover:border-accent'
                       }`}
                     >
                       {g.name} ({g.proxies.length})
@@ -618,8 +618,8 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
                   onClick={() => setTargetGroupId('__ALL__')}
                   className={`h-8 px-2.5 rounded-lg border text-[12.5px] font-medium shrink-0 transition-colors ${
                     targetIsAll
-                      ? 'bg-[#0F766E] border-[#0F766E] text-white'
-                      : 'bg-[#F3F6F6] border-[#C4D2D0] text-[#4C6366] hover:border-[#0F766E]'
+                      ? 'bg-accent border-accent text-white'
+                      : 'bg-surface border-line text-muted hover:border-accent'
                   }`}
                 >
                   全部启用组
@@ -628,9 +628,9 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
             </div>
           )}
 
-          <div className="p-3.5 border-b border-[#C4D2D0] space-y-2.5 shrink-0">
+          <div className="p-3.5 border-b border-line space-y-2.5 shrink-0">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[13.5px] font-semibold text-[#1B2C2E]">
+              <span className="text-[13.5px] font-semibold text-ink">
                 已选节点 ({filteredNodes.length}/{selectedNodes.length})
               </span>
               {filteredNodes.length > 0 && selectedGroups.length > 0 && (
@@ -656,7 +656,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
                     ref={setBatchDragRef}
                     {...batchAttrs}
                     {...batchListeners}
-                    className="hidden lg:inline-flex h-8 w-8 rounded-lg bg-[#E8EEED] border border-[#C4D2D0] text-[#4C6366] hover:text-[#0F766E] hover:border-[#0F766E] cursor-grab active:cursor-grabbing items-center justify-center select-none touch-none"
+                    className="hidden lg:inline-flex h-8 w-8 rounded-lg bg-panel border border-line text-muted hover:text-accent hover:border-accent cursor-grab active:cursor-grabbing items-center justify-center select-none touch-none"
                     title="拖拽批量加入任意策略组"
                   >
                     <GripVertical className="w-4 h-4" />
@@ -666,7 +666,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
             </div>
 
             <div className="relative">
-              <Search className="w-4 h-4 text-[#6F8588] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
@@ -705,7 +705,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
                 className={`h-9 px-2.5 rounded-lg border text-[12.5px] font-medium shrink-0 transition-colors ${
                   onlyUnassigned
                     ? 'cb-badge-jade'
-                    : 'bg-[#E8EEED] border-[#C4D2D0] text-[#4C6366] hover:text-[#1B2C2E]'
+                    : 'bg-panel border-line text-muted hover:text-ink'
                 }`}
               >
                 未分配
@@ -740,9 +740,9 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-3 space-y-2 bg-[#E8EEED]">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-3 space-y-2 bg-panel">
             {filteredNodes.length === 0 ? (
-              <div className="py-12 text-center text-[13.5px] text-[#6F8588]">
+              <div className="py-12 text-center text-[13.5px] text-subtle">
                 {selectedNodes.length === 0
                   ? '请先在「2. 选节点」选择节点'
                   : '暂无匹配节点'}
@@ -769,7 +769,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <span className="text-[14px] font-medium text-[#4C6366]">
+            <span className="text-[14px] font-medium text-muted">
               已选 {selectedGroups.length} 个策略组
             </span>
             <div className="flex flex-wrap items-center gap-2">
@@ -779,7 +779,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
                   onClick={handleFillFirstGroup}
                   className="h-9 px-3 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5"
                 >
-                  <Sparkles className="w-4 h-4 text-[#0F766E]" />
+                  <Sparkles className="w-4 h-4 text-accent" />
                   <span>填充首组</span>
                 </button>
               )}
@@ -789,7 +789,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
                   onClick={handleAutoRegion}
                   className="h-9 px-3 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5"
                 >
-                  <Globe className="w-4 h-4 text-[#0F766E]" />
+                  <Globe className="w-4 h-4 text-accent" />
                   <span>地区分组</span>
                 </button>
               )}
@@ -798,7 +798,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
                 onClick={onAddGroup}
                 className="h-9 px-3 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5"
               >
-                <Plus className="w-4 h-4 text-[#0F766E]" />
+                <Plus className="w-4 h-4 text-accent" />
                 <span>新建策略组</span>
               </button>
             </div>
@@ -809,8 +809,8 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
               ref={setAllGroupsDropRef}
               className={`h-12 rounded-xl border-2 border-dashed flex items-center justify-center text-[14px] font-medium transition-colors ${
                 isOverAllGroups
-                  ? 'bg-[#D4E8E5] border-[#0F766E] text-[#0B5A54]'
-                  : 'bg-[#F3F6F6]/90 border-[#9AC4BD] text-[#4C6366]'
+                  ? 'bg-accentSoft border-accent text-accentInk'
+                  : 'bg-surface border-accent/40 text-muted'
               }`}
             >
               拖到此处：加入全部启用策略组
@@ -819,7 +819,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
 
           {selectedGroups.length === 0 ? (
             <div className="cb-card p-12 text-center space-y-3.5">
-              <div className="text-[14.5px] text-[#4C6366]">
+              <div className="text-[14.5px] text-muted">
                 请先在「1. 选策略组」挑选策略组
               </div>
               <button
@@ -893,8 +893,8 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
 
       <DragOverlay dropAnimation={null}>
         {activeDrag ? (
-          <div className="px-3.5 py-2 rounded-xl bg-[#F3F6F6] border border-[#0F766E] shadow-lg text-[13.5px] font-medium text-[#1B2C2E] inline-flex items-center gap-2 pointer-events-none">
-            <Check className="w-4 h-4 text-[#0F766E]" />
+          <div className="px-3.5 py-2 rounded-xl bg-surface border border-accent shadow-lg text-[13.5px] font-medium text-ink inline-flex items-center gap-2 pointer-events-none">
+            <Check className="w-4 h-4 text-accent" />
             <span className="truncate max-w-[260px]">{activeDrag.label}</span>
           </div>
         ) : null}

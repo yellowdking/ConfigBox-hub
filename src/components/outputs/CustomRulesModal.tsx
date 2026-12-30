@@ -254,7 +254,7 @@ const SortableCustomRuleRow: React.FC<SortableCustomRuleRowProps> = ({
       <div
         ref={setNodeRef}
         style={style}
-        className="flex flex-wrap items-center gap-2 px-3 py-2.5 rounded-xl bg-[#F3F6F6] border border-[#0F766E]"
+        className="flex flex-wrap items-center gap-2 px-3 py-2.5 rounded-xl bg-surface border border-accent"
       >
         <select
           value={editType}
@@ -287,12 +287,12 @@ const SortableCustomRuleRow: React.FC<SortableCustomRuleRowProps> = ({
           />
         )}
         {NO_RESOLVE_TYPES.has(editType) && (
-          <label className="inline-flex items-center gap-1.5 text-[13px] text-[#4C6366] shrink-0 select-none">
+          <label className="inline-flex items-center gap-1.5 text-[13px] text-muted shrink-0 select-none">
             <input
               type="checkbox"
               checked={editNoResolve}
               onChange={(e) => setEditNoResolve(e.target.checked)}
-              className="w-4 h-4 accent-[#0F766E]"
+              className="w-4 h-4 accent-[#0d9488]"
             />
             <span>no-resolve</span>
           </label>
@@ -302,7 +302,7 @@ const SortableCustomRuleRow: React.FC<SortableCustomRuleRowProps> = ({
             type="button"
             onClick={handleConfirmEdit}
             title="保存"
-            className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[#0F766E] hover:bg-[#D4E8E5]"
+            className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-accent hover:bg-accentSoft"
           >
             <Check className="w-4 h-4" />
           </button>
@@ -310,7 +310,7 @@ const SortableCustomRuleRow: React.FC<SortableCustomRuleRowProps> = ({
             type="button"
             onClick={onCancelEdit}
             title="取消"
-            className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[#6F8588] hover:text-[#1B2C2E] hover:bg-[#DCE5E4]"
+            className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-subtle hover:text-ink hover:bg-soft"
           >
             <X className="w-4 h-4" />
           </button>
@@ -323,7 +323,7 @@ const SortableCustomRuleRow: React.FC<SortableCustomRuleRowProps> = ({
     <div
       ref={setNodeRef}
       style={style}
-      className="flex flex-col sm:flex-row sm:items-center gap-2.5 px-3 py-2.5 rounded-xl bg-[#F3F6F6] border border-[#C4D2D0] hover:border-[#A6B9B6]"
+      className="flex flex-col sm:flex-row sm:items-center gap-2.5 px-3 py-2.5 rounded-xl bg-surface border border-line hover:border-lineStrong"
     >
       <div className="flex items-center gap-2.5 min-w-0 flex-1">
         <span
@@ -331,8 +331,8 @@ const SortableCustomRuleRow: React.FC<SortableCustomRuleRowProps> = ({
           {...(canDrag ? listeners : {})}
           className={
             canDrag
-              ? 'hidden sm:inline-flex cursor-grab active:cursor-grabbing text-[#6F8588] hover:text-[#1B2C2E] shrink-0 touch-none'
-              : 'hidden sm:inline-flex text-[#C4D2D0] shrink-0'
+              ? 'hidden sm:inline-flex cursor-grab active:cursor-grabbing text-subtle hover:text-ink shrink-0 touch-none'
+              : 'hidden sm:inline-flex text-subtle/50 shrink-0'
           }
         >
           <GripVertical className="w-4 h-4" />
@@ -342,16 +342,16 @@ const SortableCustomRuleRow: React.FC<SortableCustomRuleRowProps> = ({
           type="checkbox"
           checked={rule.enabled}
           onChange={onToggleEnabled}
-          className="w-[18px] h-[18px] sm:w-4 sm:h-4 accent-[#0F766E] shrink-0"
+          className="w-[18px] h-[18px] sm:w-4 sm:h-4 accent-[#0d9488] shrink-0"
         />
 
-        <span className="px-2 py-0.5 rounded-md bg-[#DCE5E4] text-[11.5px] font-mono text-[#4C6366] shrink-0">
+        <span className="px-2 py-0.5 rounded-md bg-soft text-[11.5px] font-mono text-muted shrink-0">
           {rule.type}
         </span>
 
         <span
           className={`flex-1 min-w-0 font-mono text-[13px] truncate ${
-            rule.enabled ? 'text-[#1B2C2E]' : 'text-[#6F8588] line-through'
+            rule.enabled ? 'text-ink' : 'text-subtle line-through'
           }`}
           title={rule.payload || '*'}
         >
@@ -361,7 +361,7 @@ const SortableCustomRuleRow: React.FC<SortableCustomRuleRowProps> = ({
 
       <div className="flex items-center gap-1.5 pl-7 sm:pl-0 shrink-0">
         {rule.noResolve && (
-          <span className="px-2 py-0.5 rounded-md bg-[#E8EEED] border border-[#C4D2D0] text-[11px] font-mono text-[#4C6366] shrink-0">
+          <span className="px-2 py-0.5 rounded-md bg-panel border border-line text-[11px] font-mono text-muted shrink-0">
             no-resolve
           </span>
         )}
@@ -371,8 +371,8 @@ const SortableCustomRuleRow: React.FC<SortableCustomRuleRowProps> = ({
           onChange={(e) => onChangeTarget(e.target.value)}
           className={`h-9 sm:h-8 px-2.5 rounded-lg border text-[13px] flex-1 sm:flex-initial sm:max-w-[175px] min-w-0 outline-none ${
             isValidTarget
-              ? 'bg-[#E8EEED] border-[#C4D2D0] text-[#1B2C2E] focus:border-[#0F766E]'
-              : 'bg-[#F2E7D3]/60 border-[#DFC69B] text-[#8F4C07]'
+              ? 'bg-panel border-line text-ink focus:border-accent'
+              : 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300'
           }`}
         >
           {!targetOptions.includes(rule.target) && (
@@ -392,7 +392,7 @@ const SortableCustomRuleRow: React.FC<SortableCustomRuleRowProps> = ({
               disabled={!canMoveUp}
               onClick={onMoveUp}
               title="上移"
-              className="h-8 w-7 rounded inline-flex items-center justify-center text-[#6F8588] active:bg-[#DCE5E4] disabled:opacity-30"
+              className="h-8 w-7 rounded inline-flex items-center justify-center text-subtle active:bg-soft disabled:opacity-30"
             >
               <ChevronUp className="w-4 h-4" />
             </button>
@@ -401,7 +401,7 @@ const SortableCustomRuleRow: React.FC<SortableCustomRuleRowProps> = ({
               disabled={!canMoveDown}
               onClick={onMoveDown}
               title="下移"
-              className="h-8 w-7 rounded inline-flex items-center justify-center text-[#6F8588] active:bg-[#DCE5E4] disabled:opacity-30"
+              className="h-8 w-7 rounded inline-flex items-center justify-center text-subtle active:bg-soft disabled:opacity-30"
             >
               <ChevronDown className="w-4 h-4" />
             </button>
@@ -412,7 +412,7 @@ const SortableCustomRuleRow: React.FC<SortableCustomRuleRowProps> = ({
           type="button"
           onClick={handleOpenEdit}
           title="编辑"
-          className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[#6F8588] hover:text-[#0F766E] hover:bg-[#D4E8E5] shrink-0"
+          className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-subtle hover:text-accent hover:bg-accentSoft shrink-0"
         >
           <Edit3 className="w-4 h-4" />
         </button>
@@ -421,7 +421,7 @@ const SortableCustomRuleRow: React.FC<SortableCustomRuleRowProps> = ({
           type="button"
           onClick={onDelete}
           title="移除"
-          className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[#6F8588] hover:text-[#AA303B] hover:bg-[#F4DFE0] shrink-0"
+          className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-subtle hover:text-danger hover:bg-dangerSoft shrink-0"
         >
           <X className="w-4 h-4" />
         </button>
@@ -547,7 +547,7 @@ export const CustomRulesModal: React.FC<CustomRulesModalProps> = ({
       <div className="space-y-4">
         {/* Add panel */}
         <div className="cb-panel p-3.5 space-y-3">
-          <div className="inline-flex p-1 rounded-xl bg-[#DCE5E4] border border-[#C4D2D0] gap-0.5">
+          <div className="inline-flex p-1 rounded-xl bg-soft border border-line gap-0.5">
             {(
               [
                 { key: 'single' as const, label: '单条' },
@@ -560,8 +560,8 @@ export const CustomRulesModal: React.FC<CustomRulesModalProps> = ({
                 onClick={() => setAddMode(tab.key)}
                 className={`px-3.5 py-1 rounded-lg text-[13px] font-medium transition-colors ${
                   addMode === tab.key
-                    ? 'bg-[#F3F6F6] text-[#0B5A54] font-semibold shadow-sm'
-                    : 'text-[#4C6366] hover:text-[#1B2C2E]'
+                    ? 'bg-surface text-accentInk font-semibold shadow-sm'
+                    : 'text-muted hover:text-ink'
                 }`}
               >
                 {tab.label}
@@ -616,12 +616,12 @@ export const CustomRulesModal: React.FC<CustomRulesModalProps> = ({
               </select>
 
               {NO_RESOLVE_TYPES.has(ruleType) && (
-                <label className="inline-flex items-center gap-1.5 text-[13px] text-[#4C6366] shrink-0 select-none">
+                <label className="inline-flex items-center gap-1.5 text-[13px] text-muted shrink-0 select-none">
                   <input
                     type="checkbox"
                     checked={noResolve}
                     onChange={(e) => setNoResolve(e.target.checked)}
-                    className="w-4 h-4 accent-[#0F766E]"
+                    className="w-4 h-4 accent-[#0d9488]"
                   />
                   <span>no-resolve</span>
                 </label>
@@ -676,7 +676,7 @@ export const CustomRulesModal: React.FC<CustomRulesModalProps> = ({
           {rules.length > 0 && (
             <div className="flex items-center justify-between gap-2">
               <div className="relative flex-1 sm:flex-initial sm:w-60">
-                <Search className="w-4 h-4 text-[#6F8588] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={search}
@@ -686,13 +686,13 @@ export const CustomRulesModal: React.FC<CustomRulesModalProps> = ({
                 />
               </div>
               <div className="flex items-center gap-3 text-[13px]">
-                <span className="text-[#6F8588] tabular-nums">
+                <span className="text-subtle tabular-nums">
                   {rules.length} 条
                 </span>
                 <button
                   type="button"
                   onClick={() => onChange([])}
-                  className="text-[#6F8588] hover:text-[#AA303B]"
+                  className="text-subtle hover:text-danger"
                 >
                   清空
                 </button>
@@ -702,7 +702,7 @@ export const CustomRulesModal: React.FC<CustomRulesModalProps> = ({
 
           <div className="max-h-[42vh] overflow-y-auto space-y-2 pr-0.5">
             {filteredRules.length === 0 ? (
-              <div className="py-8 text-center text-[13.5px] text-[#6F8588]">
+              <div className="py-8 text-center text-[13.5px] text-subtle">
                 {rules.length === 0 ? '暂无自定义规则' : '无匹配规则'}
               </div>
             ) : (

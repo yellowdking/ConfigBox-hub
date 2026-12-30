@@ -60,7 +60,7 @@ export const OutputQrModal: React.FC<OutputQrModalProps> = ({
         <QrCodeSvg value={subUrl} size={216} />
 
         <div className="w-full cb-panel px-3.5 py-2.5 flex items-center gap-2">
-          <span className="font-mono text-[13px] text-[#1B2C2E] truncate flex-1 select-all">
+          <span className="font-mono text-[13px] text-ink truncate flex-1 select-all">
             {subUrl}
           </span>
           <button
@@ -69,7 +69,7 @@ export const OutputQrModal: React.FC<OutputQrModalProps> = ({
             className="h-8 px-3 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5 shrink-0"
           >
             {copied ? (
-              <Check className="w-4 h-4 text-[#136643]" />
+              <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             ) : (
               <Copy className="w-4 h-4" />
             )}
@@ -194,14 +194,14 @@ export const OutputYamlModal: React.FC<OutputYamlModalProps> = ({
       }
     >
       {loading ? (
-        <div className="py-12 flex items-center justify-center gap-2 text-[14px] text-[#4C6366]">
-          <Loader2 className="w-5 h-5 animate-spin text-[#0F766E]" />
+        <div className="py-12 flex items-center justify-center gap-2 text-[14px] text-muted">
+          <Loader2 className="w-5 h-5 animate-spin text-accent" />
           <span>编译中...</span>
         </div>
       ) : error ? (
-        <div className="cb-panel p-4 text-[14px] text-[#AA303B]">{error}</div>
+        <div className="cb-panel p-4 text-[14px] text-danger">{error}</div>
       ) : (
-        <pre className="cb-panel p-4 font-mono text-[13px] text-[#1B2C2E] leading-relaxed overflow-auto max-h-[65dvh] sm:max-h-[62vh] select-all whitespace-pre">
+        <pre className="cb-panel p-4 font-mono text-[13px] text-ink leading-relaxed overflow-auto max-h-[65dvh] sm:max-h-[62vh] select-all whitespace-pre">
           {yamlText}
         </pre>
       )}
@@ -322,14 +322,14 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
       }
     >
       <form id="import-clash-form" onSubmit={handleSubmit} className="space-y-4">
-        <div className="inline-flex p-1 rounded-xl bg-[#DCE5E4] border border-[#C4D2D0]">
+        <div className="inline-flex p-1 rounded-xl bg-soft border border-line">
           <button
             type="button"
             onClick={() => setTab('url')}
             className={`px-3.5 py-1.5 rounded-lg text-[13.5px] font-medium transition-colors ${
               tab === 'url'
-                ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm font-semibold'
-                : 'text-[#4C6366] hover:text-[#1B2C2E]'
+                ? 'bg-surface text-accentInk shadow-sm font-semibold'
+                : 'text-muted hover:text-ink'
             }`}
           >
             订阅链接
@@ -339,8 +339,8 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
             onClick={() => setTab('file')}
             className={`px-3.5 py-1.5 rounded-lg text-[13.5px] font-medium transition-colors ${
               tab === 'file'
-                ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm font-semibold'
-                : 'text-[#4C6366] hover:text-[#1B2C2E]'
+                ? 'bg-surface text-accentInk shadow-sm font-semibold'
+                : 'text-muted hover:text-ink'
             }`}
           >
             YAML 文件
@@ -350,8 +350,8 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
             onClick={() => setTab('yaml')}
             className={`px-3.5 py-1.5 rounded-lg text-[13.5px] font-medium transition-colors ${
               tab === 'yaml'
-                ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm font-semibold'
-                : 'text-[#4C6366] hover:text-[#1B2C2E]'
+                ? 'bg-surface text-accentInk shadow-sm font-semibold'
+                : 'text-muted hover:text-ink'
             }`}
           >
             粘贴 YAML
@@ -361,7 +361,7 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
         {tab === 'url' ? (
           <div className="space-y-3.5">
             <div>
-              <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+              <label className="block text-[13px] font-medium text-muted mb-1.5">
                 Clash 订阅链接
               </label>
               <input
@@ -375,7 +375,7 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+              <label className="block text-[13px] font-medium text-muted mb-1.5">
                 名称
               </label>
               <input
@@ -388,21 +388,21 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-5 pt-1">
-              <label className="inline-flex items-center gap-2 text-[14px] text-[#1B2C2E] cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-[14px] text-ink cursor-pointer">
                 <input
                   type="checkbox"
                   checked={alsoTpl}
                   onChange={(e) => setAlsoTpl(e.target.checked)}
-                  className="w-[18px] h-[18px] accent-[#0F766E]"
+                  className="w-[18px] h-[18px] accent-[#0d9488]"
                 />
                 <span>提取为模板</span>
               </label>
-              <label className="inline-flex items-center gap-2 text-[14px] text-[#1B2C2E] cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-[14px] text-ink cursor-pointer">
                 <input
                   type="checkbox"
                   checked={alsoOutput}
                   onChange={(e) => setAlsoOutput(e.target.checked)}
-                  className="w-[18px] h-[18px] accent-[#0F766E]"
+                  className="w-[18px] h-[18px] accent-[#0d9488]"
                 />
                 <span>创建输出订阅</span>
               </label>
@@ -412,7 +412,7 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
           <div className="space-y-3.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+                <label className="block text-[13px] font-medium text-muted mb-1.5">
                   名称
                 </label>
                 <input
@@ -425,7 +425,7 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+                <label className="block text-[13px] font-medium text-muted mb-1.5">
                   节点标签
                 </label>
                 <input
@@ -459,15 +459,15 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
                     e.preventDefault();
                     void loadSelectedFile(e.dataTransfer.files?.[0]);
                   }}
-                  className="w-full py-8 px-4 rounded-xl border border-dashed border-[#9AC4BD] bg-[#E8EEED] hover:border-[#0F766E] hover:bg-[#D4E8E5]/40 transition-colors flex flex-col items-center justify-center gap-2 text-center"
+                  className="w-full py-8 px-4 rounded-xl border border-dashed border-accent/40 bg-panel hover:border-accent hover:bg-accentSoft/40 transition-colors flex flex-col items-center justify-center gap-2 text-center"
                 >
-                  <FileUp className="w-7 h-7 text-[#0F766E]" />
+                  <FileUp className="w-7 h-7 text-accent" />
                   {fileName ? (
                     <>
-                      <span className="text-[14px] font-semibold text-[#1B2C2E] break-all">
+                      <span className="text-[14px] font-semibold text-ink break-all">
                         {fileName}
                       </span>
-                      <span className="text-[13px] text-[#4C6366]">
+                      <span className="text-[13px] text-muted">
                         {fileSize >= 1024
                           ? `${(fileSize / 1024).toFixed(1)} KB`
                           : `${fileSize} B`}{' '}
@@ -476,10 +476,10 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
                     </>
                   ) : (
                     <>
-                      <span className="text-[14px] font-medium text-[#1B2C2E]">
+                      <span className="text-[14px] font-medium text-ink">
                         选择或拖拽配置文件
                       </span>
-                      <span className="text-[13px] text-[#6F8588]">
+                      <span className="text-[13px] text-subtle">
                         .yaml / .yml / .conf / .txt
                       </span>
                     </>
@@ -488,7 +488,7 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
               </div>
             ) : (
               <div>
-                <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+                <label className="block text-[13px] font-medium text-muted mb-1.5">
                   YAML 内容
                 </label>
                 <textarea
@@ -502,21 +502,21 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
             )}
 
             <div className="flex flex-wrap items-center gap-5 pt-1">
-              <label className="inline-flex items-center gap-2 text-[14px] text-[#1B2C2E] cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-[14px] text-ink cursor-pointer">
                 <input
                   type="checkbox"
                   checked={alsoNodes}
                   onChange={(e) => setAlsoNodes(e.target.checked)}
-                  className="w-[18px] h-[18px] accent-[#0F766E]"
+                  className="w-[18px] h-[18px] accent-[#0d9488]"
                 />
                 <span>提取节点到节点库</span>
               </label>
-              <label className="inline-flex items-center gap-2 text-[14px] text-[#1B2C2E] cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-[14px] text-ink cursor-pointer">
                 <input
                   type="checkbox"
                   checked={alsoYamlOutput}
                   onChange={(e) => setAlsoYamlOutput(e.target.checked)}
-                  className="w-[18px] h-[18px] accent-[#0F766E]"
+                  className="w-[18px] h-[18px] accent-[#0d9488]"
                 />
                 <span>创建输出订阅</span>
               </label>

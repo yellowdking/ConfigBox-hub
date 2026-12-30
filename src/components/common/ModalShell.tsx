@@ -33,21 +33,21 @@ export const ModalShell: React.FC<ModalShellProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1B2C2E]/28 backdrop-blur-[2px] p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/35 dark:bg-black/70 backdrop-blur-sm p-0 sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !disabled) onClose();
       }}
     >
       <div
-        className={`w-full ${maxWidthClass} bg-[#F3F6F6] border-t sm:border border-[#C4D2D0] rounded-t-2xl sm:rounded-2xl shadow-xl flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden`}
+        className={`w-full ${maxWidthClass} cb-popover rounded-b-none sm:rounded-[24px] rounded-t-[24px] flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden`}
       >
-        <div className="px-5 sm:px-6 py-4 border-b border-[#C4D2D0] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 sm:px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <h3 className="text-[17px] font-semibold text-[#1B2C2E] truncate">
+            <h3 className="text-[17px] font-semibold text-ink truncate">
               {title}
             </h3>
             {subtitle && (
-              <p className="text-[13.5px] text-[#4C6366] truncate mt-0.5">
+              <p className="text-[13.5px] text-muted truncate mt-0.5">
                 {subtitle}
               </p>
             )}
@@ -57,7 +57,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
             disabled={disabled}
             onClick={onClose}
             aria-label="关闭"
-            className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#4C6366] hover:text-[#1B2C2E] hover:bg-[#DCE5E4] shrink-0 transition-colors"
+            className="h-9 w-9 rounded-full inline-flex items-center justify-center text-muted hover:text-ink hover:bg-hover shrink-0 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -68,7 +68,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
         </div>
 
         {footer && (
-          <div className="px-5 sm:px-6 py-3.5 border-t border-[#C4D2D0] bg-[#E8EEED] flex flex-wrap items-center justify-end gap-2.5 shrink-0 safe-pb">
+          <div className="px-5 sm:px-6 py-3.5 border-t border-line bg-panel flex flex-wrap items-center justify-end gap-2.5 shrink-0 safe-pb">
             {footer}
           </div>
         )}

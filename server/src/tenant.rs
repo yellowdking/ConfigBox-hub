@@ -438,11 +438,12 @@ impl TenantHub {
                 .ok_or_else(|| "配置不存在".to_string())?;
             let now = now_millis();
             let clean_name = new_name.trim();
-            let final_name = if clean_name.is_empty() {
-                format!("{} 副本", orig.name)
+            let desired = if clean_name.is_empty() {
+                default_clone_base_name(&orig.name)
             } else {
                 clean_name.to_string()
             };
+            let final_name = dedupe_output_name(&vault.workspace.outputs, &desired, None);
             let mut copy = orig;
             copy.id = new_short_id();
             copy.name = final_name;
@@ -986,9 +987,10 @@ impl TenantHub {
             vault.workspace.templates.push(tpl);
             if also_create_output {
                 let now = now_millis();
+                let unique_name = dedupe_output_name(&vault.workspace.outputs, clean_name, None);
                 let out = OutputSubscription {
                     id: new_short_id(),
-                    name: clean_name.to_string(),
+                    name: unique_name,
                     alias: String::new(),
                     template_id: tpl_id,
                     node_selection_mode: if imported_nodes {
@@ -1148,9 +1150,10 @@ impl TenantHub {
             }
             if also_create_output {
                 let now = now_millis();
+                let unique_name = dedupe_output_name(&vault.workspace.outputs, &derived_name, None);
                 let out = OutputSubscription {
                     id: new_short_id(),
-                    name: derived_name.clone(),
+                    name: unique_name,
                     alias: String::new(),
                     template_id: bound_tpl_id,
                     node_selection_mode: NodeSelectionMode::Tags,
@@ -1190,6 +1193,7 @@ impl TenantHub {
         output.created_at = now;
         output.updated_at = now;
         self.with_vault_mut(ctx, |vault| {
+            output.name = dedupe_output_name(&vault.workspace.outputs, &output.name, None);
             if output.template_id.trim().is_empty() {
                 output.template_id = vault
                     .workspace
@@ -1219,6 +1223,7 @@ impl TenantHub {
         output.updated_at = now_millis();
         output.custom_groups = engine::normalize_proxy_groups(&output.custom_groups);
         self.with_vault_mut(ctx, |vault| {
+            output.name = dedupe_output_name(&vault.workspace.outputs, &output.name, Some(&output.id));
             if let Some(slot) = vault.workspace.outputs.iter_mut().find(|o| o.id == output.id) {
                 *slot = output;
             } else {
@@ -1475,6 +1480,62 @@ impl SubscriptionProvider for TenantHub {
     }
 }
 
+fn default_clone_base_name(orig_name: &str) -> String {
+    let trimmed = orig_name.trim();
+    if trimmed.is_empty() {
+        return "新配置 副本".to_string();
+    }
+    let stem = if let Some(prefix) = trimmed.strip_suffix(" 副本") {
+        prefix.trim()
+    } else if let Some(idx) = trimmed.rfind(" 副本 ") {
+        let suffix = &trimmed[idx + " 副本 ".len()..];
+        if !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()) {
+            trimmed[..idx].trim()
+        } else {
+            trimmed
+        }
+    } else {
+        trimmed
+    };
+    let clean_stem = if stem.is_empty() { trimmed } else { stem };
+    format!("{clean_stem} 副本")
+}
+
+fn dedupe_output_name(
+    existing: &[OutputSubscription],
+    desired: &str,
+    exclude_id: Option<&str>,
+) -> String {
+    let base = {
+        let trimmed = desired.trim();
+        if trimmed.is_empty() {
+            "新配置"
+        } else {
+            trimmed
+        }
+    };
+    let is_taken = |candidate: &str| {
+        existing.iter().any(|o| {
+            if let Some(ex) = exclude_id {
+                if o.id == ex {
+                    return false;
+                }
+            }
+            o.name.trim() == candidate
+        })
+    };
+    if !is_taken(base) {
+        return base.to_string();
+    }
+    for n in 2.. {
+        let candidate = format!("{base} {n}");
+        if !is_taken(&candidate) {
+            return candidate;
+        }
+    }
+    base.to_string()
+}
+
 pub fn cleanup_runtime_tmp(data_root: &Path) {
     speedtest::cleanup_stale_helpers(data_root);
 }
@@ -1482,6 +1543,41 @@ pub fn cleanup_runtime_tmp(data_root: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_dedupe_output_name_for_clones_and_updates() {
+        let mut list = vec![OutputSubscription {
+            id: "o1".to_string(),
+            name: "主力配置".to_string(),
+            ..Default::default()
+        }];
+
+        let n1 = dedupe_output_name(&list, &default_clone_base_name("主力配置"), None);
+        assert_eq!(n1, "主力配置 副本");
+        list.push(OutputSubscription {
+            id: "o2".to_string(),
+            name: n1,
+            ..Default::default()
+        });
+
+        let n2 = dedupe_output_name(&list, &default_clone_base_name("主力配置"), None);
+        assert_eq!(n2, "主力配置 副本 2");
+        list.push(OutputSubscription {
+            id: "o3".to_string(),
+            name: n2,
+            ..Default::default()
+        });
+
+        // Cloning an existing copy should increment cleanly without "副本 副本"
+        let n3 = dedupe_output_name(&list, &default_clone_base_name("主力配置 副本 2"), None);
+        assert_eq!(n3, "主力配置 副本 3");
+
+        // Updating own name without change keeps the exact name
+        assert_eq!(dedupe_output_name(&list, "主力配置", Some("o1")), "主力配置");
+
+        // Renaming o2 to collide with o1 auto-renames
+        assert_eq!(dedupe_output_name(&list, "主力配置", Some("o2")), "主力配置 2");
+    }
 
     #[test]
     fn test_resolve_userinfo_only_when_output_uses_that_subscription() {

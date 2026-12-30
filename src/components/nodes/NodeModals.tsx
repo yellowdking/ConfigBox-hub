@@ -168,7 +168,7 @@ export function EditNodeModal({
     >
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="p-1 rounded-xl bg-[#DCE5E4] border border-[#C4D2D0] inline-flex">
+          <div className="p-1 rounded-xl bg-soft border border-line inline-flex">
             {(
               [
                 ['basic', '基础设置'],
@@ -181,8 +181,8 @@ export function EditNodeModal({
                 onClick={() => setTab(k)}
                 className={`h-8 px-3.5 rounded-lg text-[13.5px] transition-colors ${
                   tab === k
-                    ? 'bg-[#F3F6F6] text-[#0B5A54] font-semibold shadow-sm'
-                    : 'text-[#4C6366] hover:text-[#1B2C2E] font-medium'
+                    ? 'bg-surface text-accentInk font-semibold shadow-sm'
+                    : 'text-muted hover:text-ink font-medium'
                 }`}
               >
                 {label}
@@ -200,7 +200,7 @@ export function EditNodeModal({
           <div className="space-y-3.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div className="sm:col-span-2">
-                <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+                <label className="block text-[13px] font-medium text-muted mb-1.5">
                   节点名称
                 </label>
                 <input
@@ -212,7 +212,7 @@ export function EditNodeModal({
               </div>
 
               <div>
-                <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+                <label className="block text-[13px] font-medium text-muted mb-1.5">
                   服务器地址
                 </label>
                 <input
@@ -224,7 +224,7 @@ export function EditNodeModal({
               </div>
 
               <div>
-                <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+                <label className="block text-[13px] font-medium text-muted mb-1.5">
                   端口
                 </label>
                 <input
@@ -238,18 +238,18 @@ export function EditNodeModal({
             </div>
 
             <div className="flex items-center justify-between px-3.5 py-2.5 cb-panel">
-              <span className="text-[13.5px] text-[#1B2C2E]">启用 UDP</span>
+              <span className="text-[13.5px] text-ink">启用 UDP</span>
               <button
                 type="button"
                 role="switch"
                 aria-checked={udp}
                 onClick={() => setUdp((v) => !v)}
                 className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors ${
-                  udp ? 'bg-[#0F766E]' : 'bg-[#A6B9B6]'
+                  udp ? 'bg-accent' : 'bg-lineStrong'
                 }`}
               >
                 <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-[#F3F6F6] shadow transition-transform ${
+                  className={`inline-block h-4 w-4 transform rounded-full bg-surface shadow transition-transform ${
                     udp ? 'translate-x-5' : 'translate-x-1'
                   }`}
                 />
@@ -257,7 +257,7 @@ export function EditNodeModal({
             </div>
 
             <div>
-              <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+              <label className="block text-[13px] font-medium text-muted mb-1.5">
                 标签（逗号分隔）
               </label>
               <input
@@ -270,7 +270,7 @@ export function EditNodeModal({
             </div>
 
             <div>
-              <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+              <label className="block text-[13px] font-medium text-muted mb-1.5">
                 前置中转（dialer-proxy）
               </label>
               <select
@@ -291,7 +291,7 @@ export function EditNodeModal({
 
             <div className="cb-panel p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[13px] font-medium text-[#4C6366]">
+                <span className="text-[13px] font-medium text-muted">
                   域名解析与 IP 切换
                   {node.originalDomain ? `（原域名：${node.originalDomain}）` : ''}
                 </span>
@@ -427,7 +427,7 @@ export function BindRelayModal({
       }
     >
       <div className="space-y-3">
-        <div className="text-[13px] font-medium text-[#4C6366]">
+        <div className="text-[13px] font-medium text-muted">
           选择入口节点或策略组
         </div>
         <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
@@ -441,7 +441,7 @@ export function BindRelayModal({
                 className={`w-full px-3.5 py-2.5 rounded-xl border text-left text-[14px] flex items-center justify-between transition-colors ${
                   sel
                     ? 'cb-badge-jade font-semibold'
-                    : 'bg-[#E8EEED] border-[#C4D2D0] text-[#1B2C2E] hover:border-[#A6B9B6]'
+                    : 'bg-panel border-line text-ink hover:border-lineStrong'
                 }`}
               >
                 <span className="truncate">{cand}</span>
@@ -530,7 +530,7 @@ export function BatchTagModal({
       }
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#DCE5E4] border border-[#C4D2D0]">
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-soft border border-line">
           {(
             [
               ['add', '追加标签'],
@@ -544,8 +544,8 @@ export function BatchTagModal({
               onClick={() => setMode(k)}
               className={`h-8 rounded-lg text-[13px] transition-colors ${
                 mode === k
-                  ? 'bg-[#F3F6F6] text-[#0B5A54] font-semibold shadow-sm'
-                  : 'text-[#4C6366] hover:text-[#1B2C2E] font-medium'
+                  ? 'bg-surface text-accentInk font-semibold shadow-sm'
+                  : 'text-muted hover:text-ink font-medium'
               }`}
             >
               {label}
@@ -554,7 +554,7 @@ export function BatchTagModal({
         </div>
 
         <div>
-          <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+          <label className="block text-[13px] font-medium text-muted mb-1.5">
             标签（逗号分隔）
           </label>
           <input
@@ -569,7 +569,7 @@ export function BatchTagModal({
 
         {existingTags.length > 0 && (
           <div className="space-y-1.5">
-            <div className="text-[13px] text-[#4C6366]">已有标签</div>
+            <div className="text-[13px] text-muted">已有标签</div>
             <div className="flex flex-wrap gap-1.5">
               {existingTags.map((t) => {
                 const active = parsedTags.includes(t);
@@ -581,7 +581,7 @@ export function BatchTagModal({
                     className={`px-3 py-1 rounded-lg text-[13px] border transition-colors ${
                       active
                         ? 'cb-badge-jade font-semibold'
-                        : 'bg-[#E8EEED] border-[#C4D2D0] text-[#4C6366] hover:text-[#1B2C2E]'
+                        : 'bg-panel border-line text-muted hover:text-ink'
                     }`}
                   >
                     {t}
@@ -651,7 +651,7 @@ export function BatchRenameModal({
     >
       <form id="batch-rename-form" onSubmit={submit} className="space-y-3.5">
         <div>
-          <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+          <label className="block text-[13px] font-medium text-muted mb-1.5">
             添加前缀
           </label>
           <input
@@ -664,7 +664,7 @@ export function BatchRenameModal({
           />
         </div>
         <div>
-          <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+          <label className="block text-[13px] font-medium text-muted mb-1.5">
             查找文本
           </label>
           <input
@@ -676,7 +676,7 @@ export function BatchRenameModal({
           />
         </div>
         <div>
-          <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+          <label className="block text-[13px] font-medium text-muted mb-1.5">
             替换为
           </label>
           <input
@@ -759,7 +759,7 @@ export function ExternalSubModal({
     >
       <form id="ext-sub-form" onSubmit={handleSubmit} className="space-y-3.5">
         <div>
-          <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+          <label className="block text-[13px] font-medium text-muted mb-1.5">
             名称
           </label>
           <input
@@ -771,7 +771,7 @@ export function ExternalSubModal({
           />
         </div>
         <div>
-          <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+          <label className="block text-[13px] font-medium text-muted mb-1.5">
             订阅链接
           </label>
           <textarea
@@ -785,7 +785,7 @@ export function ExternalSubModal({
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+            <label className="block text-[13px] font-medium text-muted mb-1.5">
               节点标签
             </label>
             <input
@@ -797,7 +797,7 @@ export function ExternalSubModal({
             />
           </div>
           <div>
-            <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+            <label className="block text-[13px] font-medium text-muted mb-1.5">
               节点名前缀
             </label>
             <input

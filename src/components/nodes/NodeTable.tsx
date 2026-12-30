@@ -40,7 +40,7 @@ function protocolBadgeClass(type: string): string {
   if (t === 'vless' || t === 'vmess') return 'cb-badge-jade';
   if (t === 'trojan' || t === 'hysteria2' || t === 'hysteria') return 'cb-badge-ice';
   if (t === 'tuic' || t === 'anytls' || t === 'mieru') return 'cb-badge-amber';
-  return 'bg-[#DCE5E4] text-[#4C6366] border border-[#C4D2D0]';
+  return 'bg-soft text-muted border border-line';
 }
 
 interface SortableNodeRowProps {
@@ -111,10 +111,10 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
     <div
       ref={setNodeRef}
       style={style}
-      className={`group rounded-2xl border transition-colors ${
+      className={`group rounded-2xl border backdrop-blur-md transition-all ${
         isSelected
-          ? 'bg-[#D4E8E5]/65 border-[#0F766E]'
-          : 'bg-[#F3F6F6] border-[#C4D2D0] hover:border-[#A6B9B6]'
+          ? 'bg-accentSoft border-accent shadow-[0_4px_16px_rgba(13,148,136,0.12)]'
+          : 'bg-surface border-line hover:border-lineStrong shadow-[0_4px_16px_rgba(15,23,42,0.04)] dark:shadow-[0_6px_18px_rgba(0,0,0,0.24)]'
       }`}
     >
       {/* Mobile Node Card */}
@@ -126,8 +126,8 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
             aria-label="选择节点"
             className={`mt-0.5 w-5 h-5 rounded-md flex items-center justify-center border shrink-0 transition-colors ${
               isSelected
-                ? 'bg-[#0F766E] border-[#0F766E] text-white'
-                : 'bg-[#F3F6F6] border-[#A6B9B6]'
+                ? 'bg-accent border-accent text-white'
+                : 'bg-surface border-lineStrong'
             }`}
           >
             {isSelected && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
@@ -165,7 +165,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
                 <button
                   type="button"
                   onClick={onCancelRename}
-                  className="w-9 h-9 rounded-lg bg-[#DCE5E4] text-[#4C6366] inline-flex items-center justify-center shrink-0"
+                  className="w-9 h-9 rounded-lg bg-soft text-muted inline-flex items-center justify-center shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -174,7 +174,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
               <button
                 type="button"
                 onClick={onInspectEdit}
-                className="w-full text-[15px] font-semibold text-[#1B2C2E] text-left truncate leading-snug"
+                className="w-full text-[15px] font-semibold text-ink text-left truncate leading-snug"
               >
                 {node.name}
               </button>
@@ -188,13 +188,13 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
         </div>
 
         <div className="pl-7 flex flex-wrap items-center gap-2 text-[12.5px]">
-          <span className="font-mono text-[#4C6366] truncate max-w-full">
+          <span className="font-mono text-muted truncate max-w-full">
             {formatHostPort(node.server, node.port)}
           </span>
           {node.tags.slice(0, 3).map((tag) => (
             <span
               key={tag}
-              className="px-2 py-0.5 rounded-md bg-[#DCE5E4] border border-[#C4D2D0] text-[#4C6366] text-[12px] truncate max-w-[120px]"
+              className="px-2 py-0.5 rounded-md bg-soft border border-line text-muted text-[12px] truncate max-w-[120px]"
             >
               {tag}
             </span>
@@ -207,14 +207,14 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
           <EgressIpChip egressIp={latency?.egressIp} onCopy={onCopyIp} />
         </div>
 
-        <div className="pl-7 pt-1.5 flex items-center justify-between gap-1 border-t border-[#C4D2D0]/60">
+        <div className="pl-7 pt-1.5 flex items-center justify-between gap-1 border-t border-line">
           <div className="flex items-center gap-1.5">
             {isDomain ? (
               <button
                 type="button"
                 onClick={onConvertToIp}
                 title="解析域名为 IP"
-                className="h-9 px-2.5 rounded-lg text-[12.5px] font-medium inline-flex items-center gap-1 text-[#4C6366] active:bg-[#D4E8E5] active:text-[#0F766E]"
+                className="h-9 px-2.5 rounded-lg text-[12.5px] font-medium inline-flex items-center gap-1 text-muted active:bg-accentSoft active:text-accent"
               >
                 <Globe className="w-4 h-4" />
                 <span>转IP</span>
@@ -224,7 +224,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
                 type="button"
                 onClick={onRestoreDomain}
                 title={`恢复域名: ${node.originalDomain}`}
-                className="h-9 px-2.5 rounded-lg text-[12.5px] font-medium inline-flex items-center gap-1 text-[#215878] bg-[#DCE9F2]"
+                className="h-9 px-2.5 rounded-lg text-[12.5px] font-medium inline-flex items-center gap-1 text-sky-700 dark:text-sky-300 bg-sky-500/15"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>恢复域名</span>
@@ -234,7 +234,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
               type="button"
               onClick={onStartRename}
               title="重命名"
-              className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#4C6366] active:bg-[#DCE5E4]"
+              className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-muted active:bg-soft"
             >
               <Pencil className="w-4 h-4" />
             </button>
@@ -247,8 +247,8 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
               title="链式代理"
               className={`h-9 w-9 rounded-lg inline-flex items-center justify-center transition-colors ${
                 node.dialerProxy
-                  ? 'text-[#8F4C07] bg-[#F2E7D3]'
-                  : 'text-[#4C6366] active:bg-[#DCE5E4]'
+                  ? 'text-amber-700 dark:text-amber-300 bg-amber-500/15'
+                  : 'text-muted active:bg-soft'
               }`}
             >
               <ArrowLeftRight className="w-4 h-4" />
@@ -257,7 +257,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
               type="button"
               onClick={onInspectEdit}
               title="查看 / 编辑"
-              className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#4C6366] active:bg-[#DCE5E4]"
+              className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-muted active:bg-soft"
             >
               <Edit3 className="w-4 h-4" />
             </button>
@@ -265,7 +265,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
               type="button"
               onClick={onCopyUri}
               title="复制 URI"
-              className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#4C6366] active:bg-[#DCE5E4]"
+              className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-muted active:bg-soft"
             >
               <Copy className="w-4 h-4" />
             </button>
@@ -273,7 +273,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
               type="button"
               onClick={onDelete}
               title="删除节点"
-              className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#6F8588] active:text-[#AA303B] active:bg-[#F4DFE0]"
+              className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-subtle active:text-danger active:bg-dangerSoft"
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -290,9 +290,9 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
           {...listeners}
           disabled={!canReorder}
           title={canReorder ? '拖拽排序' : '仅在默认全部视图下可拖拽排序'}
-          className={`w-7 h-8 flex items-center justify-center rounded-lg text-[#6F8588] shrink-0 touch-none ${
+          className={`w-7 h-8 flex items-center justify-center rounded-lg text-subtle shrink-0 touch-none ${
             canReorder
-              ? 'cursor-grab active:cursor-grabbing hover:text-[#1B2C2E] hover:bg-[#DCE5E4]'
+              ? 'cursor-grab active:cursor-grabbing hover:text-ink hover:bg-soft'
               : 'opacity-25 cursor-not-allowed'
           }`}
         >
@@ -306,8 +306,8 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
           aria-label="选择节点"
           className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 transition-colors ${
             isSelected
-              ? 'bg-[#0F766E] border-[#0F766E] text-white'
-              : 'bg-[#F3F6F6] border-[#A6B9B6] hover:border-[#0F766E]'
+              ? 'bg-accent border-accent text-white'
+              : 'bg-surface border-lineStrong hover:border-accent'
           }`}
         >
           {isSelected && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
@@ -349,7 +349,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
                 <button
                   type="button"
                   onClick={onCancelRename}
-                  className="w-8 h-8 rounded-lg bg-[#DCE5E4] text-[#4C6366] inline-flex items-center justify-center shrink-0"
+                  className="w-8 h-8 rounded-lg bg-soft text-muted inline-flex items-center justify-center shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -359,7 +359,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
                 <button
                   type="button"
                   onClick={onInspectEdit}
-                  className="text-[15px] font-semibold text-[#1B2C2E] hover:text-[#0F766E] truncate text-left"
+                  className="text-[15px] font-semibold text-ink hover:text-accent truncate text-left"
                   title={node.name}
                 >
                   {node.name}
@@ -368,7 +368,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
                   type="button"
                   onClick={onStartRename}
                   title="重命名"
-                  className="opacity-0 group-hover:opacity-100 w-7 h-7 rounded-lg inline-flex items-center justify-center text-[#6F8588] hover:text-[#1B2C2E] hover:bg-[#DCE5E4] shrink-0 transition-opacity"
+                  className="opacity-0 group-hover:opacity-100 w-7 h-7 rounded-lg inline-flex items-center justify-center text-subtle hover:text-ink hover:bg-soft shrink-0 transition-opacity"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                 </button>
@@ -378,13 +378,13 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
             {node.tags.slice(0, 3).map((tag) => (
               <span
                 key={tag}
-                className="px-2 py-0.5 rounded-md bg-[#DCE5E4] border border-[#C4D2D0] text-[#4C6366] text-[12px] shrink-0 max-w-[140px] truncate"
+                className="px-2 py-0.5 rounded-md bg-soft border border-line text-muted text-[12px] shrink-0 max-w-[140px] truncate"
               >
                 {tag}
               </span>
             ))}
             {node.tags.length > 3 && (
-              <span className="text-[12px] font-mono text-[#6F8588] shrink-0">
+              <span className="text-[12px] font-mono text-subtle shrink-0">
                 +{node.tags.length - 3}
               </span>
             )}
@@ -401,7 +401,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
           {/* Line 2: Address + Domain/IP + Egress IP */}
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
             <span
-              className="font-mono text-[13px] text-[#4C6366] truncate max-w-[420px]"
+              className="font-mono text-[13px] text-muted truncate max-w-[420px]"
               title={formatHostPort(node.server, node.port)}
             >
               {formatHostPort(node.server, node.port)}
@@ -411,7 +411,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
                 type="button"
                 onClick={onConvertToIp}
                 title="解析域名为 IP"
-                className="h-6 px-2 rounded-md border border-[#C4D2D0] bg-[#E8EEED] hover:bg-[#D4E8E5] hover:border-[#9AC4BD] hover:text-[#0B5A54] text-[12px] font-medium text-[#4C6366] inline-flex items-center gap-1 shrink-0 transition-colors"
+                className="h-6 px-2 rounded-md border border-line bg-panel hover:bg-accentSoft hover:border-accent/40 hover:text-accentInk text-[12px] font-medium text-muted inline-flex items-center gap-1 shrink-0 transition-colors"
               >
                 <Globe className="w-3 h-3" />
                 <span>转IP</span>
@@ -445,8 +445,8 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
             title="链式代理"
             className={`w-9 h-9 rounded-lg inline-flex items-center justify-center transition-colors ${
               node.dialerProxy
-                ? 'text-[#8F4C07] bg-[#F2E7D3]'
-                : 'text-[#4C6366] hover:text-[#1B2C2E] hover:bg-[#DCE5E4]'
+                ? 'text-amber-700 dark:text-amber-300 bg-amber-500/15'
+                : 'text-muted hover:text-ink hover:bg-soft'
             }`}
           >
             <ArrowLeftRight className="w-4 h-4" />
@@ -455,7 +455,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
             type="button"
             onClick={onInspectEdit}
             title="查看 / 编辑"
-            className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#4C6366] hover:text-[#1B2C2E] hover:bg-[#DCE5E4] transition-colors"
+            className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-muted hover:text-ink hover:bg-soft transition-colors"
           >
             <Edit3 className="w-4 h-4" />
           </button>
@@ -463,7 +463,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
             type="button"
             onClick={onCopyUri}
             title="复制 URI"
-            className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#4C6366] hover:text-[#1B2C2E] hover:bg-[#DCE5E4] transition-colors"
+            className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-muted hover:text-ink hover:bg-soft transition-colors"
           >
             <Copy className="w-4 h-4" />
           </button>
@@ -471,7 +471,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
             type="button"
             onClick={onDelete}
             title="删除节点"
-            className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#6F8588] hover:text-[#AA303B] hover:bg-[#F4DFE0] transition-colors"
+            className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-subtle hover:text-danger hover:bg-dangerSoft transition-colors"
           >
             <Trash2 className="w-4 h-4" />
           </button>

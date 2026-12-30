@@ -137,7 +137,7 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
     >
       <form id="group-item-form" onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+          <label className="block text-[13px] font-medium text-muted mb-1.5">
             名称
           </label>
           <input
@@ -160,7 +160,7 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
                   className={`px-2.5 py-1 rounded-lg text-[12.5px] font-medium transition-colors ${
                     emojiCatIdx === idx
                       ? 'cb-badge-jade'
-                      : 'text-[#4C6366] hover:bg-[#DCE5E4]'
+                      : 'text-muted hover:bg-soft'
                   }`}
                 >
                   {cat.name}
@@ -173,7 +173,7 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
                   key={em}
                   type="button"
                   onClick={() => setName((prev) => applyLeadingEmoji(prev, em))}
-                  className="w-8 h-8 rounded-lg bg-[#E8EEED] border border-[#C4D2D0] hover:border-[#0F766E] text-[16px] inline-flex items-center justify-center transition-colors"
+                  className="w-8 h-8 rounded-lg bg-panel border border-line hover:border-accent text-[16px] inline-flex items-center justify-center transition-colors"
                 >
                   {em}
                 </button>
@@ -184,7 +184,7 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
-            <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+            <label className="block text-[13px] font-medium text-muted mb-1.5">
               类型
             </label>
             <select
@@ -201,7 +201,7 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+            <label className="block text-[13px] font-medium text-muted mb-1.5">
               前置中转
             </label>
             <select
@@ -227,7 +227,7 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
         {isProbe && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div className="sm:col-span-2">
-              <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+              <label className="block text-[13px] font-medium text-muted mb-1.5">
                 测速 URL
               </label>
               <input
@@ -238,7 +238,7 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
               />
             </div>
             <div>
-              <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
+              <label className="block text-[13px] font-medium text-muted mb-1.5">
                 间隔 (秒)
               </label>
               <input

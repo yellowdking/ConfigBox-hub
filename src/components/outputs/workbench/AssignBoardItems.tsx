@@ -62,16 +62,16 @@ export const DraggablePoolNode: React.FC<DraggablePoolNodeProps> = ({
       ref={setNodeRef}
       className={`group relative rounded-xl border px-3 py-2.5 transition-colors flex items-center gap-2 ${
         isDragging
-          ? 'opacity-45 border-[#0F766E] bg-[#F3F6F6]'
+          ? 'opacity-45 border-accent bg-surface'
           : inTargetGroup
-            ? 'border-[#0F766E] bg-[#D4E8E5]/60'
-            : 'border-[#C4D2D0] bg-[#F3F6F6] hover:border-[#A6B9B6]'
+            ? 'border-accent bg-accentSoft'
+            : 'border-line bg-surface hover:border-lineStrong'
       }`}
     >
       <span
         {...attributes}
         {...listeners}
-        className="hidden md:inline-flex cursor-grab active:cursor-grabbing text-[#6F8588] hover:text-[#1B2C2E] shrink-0 touch-none"
+        className="hidden md:inline-flex cursor-grab active:cursor-grabbing text-subtle hover:text-ink shrink-0 touch-none"
         title="拖拽到右侧策略组"
       >
         <GripVertical className="w-4 h-4" />
@@ -84,20 +84,20 @@ export const DraggablePoolNode: React.FC<DraggablePoolNodeProps> = ({
         className="flex-1 min-w-0 flex items-center gap-2.5 text-left disabled:opacity-50"
       >
         <div className="min-w-0 flex-1">
-          <div className="text-[13.5px] font-medium text-[#1B2C2E] truncate">
+          <div className="text-[13.5px] font-medium text-ink truncate">
             {node.name}
           </div>
           <div className="flex items-center gap-1.5 mt-1">
-            <span className="px-1.5 py-[1px] rounded bg-[#DCE5E4] text-[11px] font-mono font-medium text-[#4C6366] uppercase">
+            <span className="px-1.5 py-[1px] rounded bg-soft text-[11px] font-mono font-medium text-muted uppercase">
               {node.type}
             </span>
             {node.tags[0] && (
-              <span className="px-1.5 py-[1px] rounded bg-[#D4E8E5] text-[11px] font-medium text-[#0B5A54] truncate max-w-[115px]">
+              <span className="px-1.5 py-[1px] rounded bg-accentSoft text-[11px] font-medium text-accentInk truncate max-w-[115px]">
                 {node.tags[0]}
               </span>
             )}
             {usageCount > 0 && (
-              <span className="ml-auto text-[11.5px] font-mono font-semibold text-[#0F766E]">
+              <span className="ml-auto text-[11.5px] font-mono font-semibold text-accent">
                 ×{usageCount}
               </span>
             )}
@@ -107,8 +107,8 @@ export const DraggablePoolNode: React.FC<DraggablePoolNodeProps> = ({
         <span
           className={`h-8 w-8 rounded-lg border inline-flex items-center justify-center shrink-0 transition-colors ${
             inTargetGroup
-              ? 'bg-[#0F766E] border-[#0F766E] text-white'
-              : 'bg-[#E8EEED] border-[#C4D2D0] text-[#4C6366] group-hover:border-[#0F766E] group-hover:text-[#0F766E]'
+              ? 'bg-accent border-accent text-white'
+              : 'bg-panel border-line text-muted group-hover:border-accent group-hover:text-accent'
           }`}
         >
           {inTargetGroup ? (
@@ -152,10 +152,10 @@ export function DraggableRefChip({
         isDragging ? 'opacity-45' : ''
       } ${
         activeInTarget
-          ? 'bg-[#0F766E] border-[#0F766E] text-white'
+          ? 'bg-accent border-accent text-white'
           : isGroup
-            ? 'cb-badge-jade hover:border-[#0F766E]'
-            : 'cb-badge-ice hover:border-[#8BB9D6]'
+            ? 'cb-badge-jade hover:border-accent'
+            : 'cb-badge-ice hover:border-sky-400/60'
       }`}
     >
       {activeInTarget ? (
@@ -214,19 +214,19 @@ const SortableProxyItem: React.FC<SortableProxyItemProps> = ({
     <div
       ref={setNodeRef}
       style={style}
-      className="flex items-center gap-2 px-2.5 py-2 rounded-lg bg-[#E8EEED] border border-[#C4D2D0] hover:border-[#A6B9B6] group"
+      className="flex items-center gap-2 px-2.5 py-2 rounded-lg bg-panel border border-line hover:border-lineStrong group"
     >
       <span
         {...attributes}
         {...listeners}
-        className="hidden md:inline-flex cursor-grab active:cursor-grabbing text-[#6F8588] hover:text-[#1B2C2E] shrink-0 touch-none"
+        className="hidden md:inline-flex cursor-grab active:cursor-grabbing text-subtle hover:text-ink shrink-0 touch-none"
       >
         <GripVertical className="w-3.5 h-3.5" />
       </span>
       <span className={`px-1.5 py-[1px] rounded text-[11px] font-mono shrink-0 ${kindClass}`}>
         {kindLabel}
       </span>
-      <span className="text-[13.5px] font-medium text-[#1B2C2E] truncate flex-1 min-w-0">
+      <span className="text-[13.5px] font-medium text-ink truncate flex-1 min-w-0">
         {proxyName}
       </span>
       <div className="flex md:hidden items-center shrink-0">
@@ -235,7 +235,7 @@ const SortableProxyItem: React.FC<SortableProxyItemProps> = ({
           disabled={!canMoveUp}
           onClick={onMoveUp}
           title="上移"
-          className="h-7 w-7 rounded inline-flex items-center justify-center text-[#6F8588] active:bg-[#DCE5E4] disabled:opacity-30"
+          className="h-7 w-7 rounded inline-flex items-center justify-center text-subtle active:bg-soft disabled:opacity-30"
         >
           <ChevronUp className="w-4 h-4" />
         </button>
@@ -244,7 +244,7 @@ const SortableProxyItem: React.FC<SortableProxyItemProps> = ({
           disabled={!canMoveDown}
           onClick={onMoveDown}
           title="下移"
-          className="h-7 w-7 rounded inline-flex items-center justify-center text-[#6F8588] active:bg-[#DCE5E4] disabled:opacity-30"
+          className="h-7 w-7 rounded inline-flex items-center justify-center text-subtle active:bg-soft disabled:opacity-30"
         >
           <ChevronDown className="w-4 h-4" />
         </button>
@@ -253,7 +253,7 @@ const SortableProxyItem: React.FC<SortableProxyItemProps> = ({
         type="button"
         onClick={onRemove}
         title="移出策略组"
-        className="h-7 w-7 rounded-md inline-flex items-center justify-center text-[#6F8588] hover:text-[#AA303B] hover:bg-[#F4DFE0] md:opacity-75 md:group-hover:opacity-100 shrink-0 transition-colors"
+        className="h-7 w-7 rounded-md inline-flex items-center justify-center text-subtle hover:text-danger hover:bg-dangerSoft md:opacity-75 md:group-hover:opacity-100 shrink-0 transition-colors"
       >
         <X className="w-3.5 h-3.5" />
       </button>
@@ -334,15 +334,15 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
       onClick={onSelectTarget}
       className={`cb-card flex flex-col overflow-hidden transition-all cursor-pointer ${
         isOver
-          ? 'border-[#0F766E] ring-2 ring-[#0F766E]/30'
+          ? 'border-accent ring-2 ring-accent/35'
           : isActiveTarget
-            ? 'border-[#0F766E] ring-2 ring-[#0F766E]/25'
+            ? 'border-accent ring-2 ring-accent/30'
             : ''
       }`}
     >
       <div
-        className={`px-3.5 py-3 border-b border-[#C4D2D0] flex flex-wrap items-center justify-between gap-2 transition-colors ${
-          isActiveTarget ? 'bg-[#D4E8E5]/70' : 'bg-[#E8EEED]'
+        className={`px-3.5 py-3 border-b border-line flex flex-wrap items-center justify-between gap-2 transition-colors ${
+          isActiveTarget ? 'bg-accentSoft' : 'bg-panel'
         }`}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -350,7 +350,7 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
             {...attributes}
             {...listeners}
             onClick={(e) => e.stopPropagation()}
-            className="hidden md:inline-flex cursor-grab active:cursor-grabbing text-[#6F8588] hover:text-[#1B2C2E] shrink-0 touch-none"
+            className="hidden md:inline-flex cursor-grab active:cursor-grabbing text-subtle hover:text-ink shrink-0 touch-none"
             title="拖拽调整策略组顺序"
           >
             <GripVertical className="w-4 h-4" />
@@ -361,14 +361,14 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
               e.stopPropagation();
               onEditGroup(group);
             }}
-            className="text-[15px] font-semibold text-[#1B2C2E] hover:text-[#0F766E] truncate text-left"
+            className="text-[15px] font-semibold text-ink hover:text-accent truncate text-left"
           >
             {group.name}
           </button>
-          <span className="px-2 py-0.5 rounded-md bg-[#DCE5E4] text-[11px] font-mono text-[#4C6366] shrink-0">
+          <span className="px-2 py-0.5 rounded-md bg-soft text-[11px] font-mono text-muted shrink-0">
             {group.type}
           </span>
-          <span className="text-[12.5px] font-mono text-[#6F8588] tabular-nums shrink-0">
+          <span className="text-[12.5px] font-mono text-subtle tabular-nums shrink-0">
             {group.proxies.length}
           </span>
         </div>
@@ -391,7 +391,7 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
               disabled={!canMoveUp}
               onClick={onMoveUp}
               title="上移"
-              className="h-8 w-7 rounded inline-flex items-center justify-center text-[#4C6366] active:bg-[#DCE5E4] disabled:opacity-30"
+              className="h-8 w-7 rounded inline-flex items-center justify-center text-muted active:bg-soft disabled:opacity-30"
             >
               <ChevronUp className="w-4 h-4" />
             </button>
@@ -400,7 +400,7 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
               disabled={!canMoveDown}
               onClick={onMoveDown}
               title="下移"
-              className="h-8 w-7 rounded inline-flex items-center justify-center text-[#4C6366] active:bg-[#DCE5E4] disabled:opacity-30"
+              className="h-8 w-7 rounded inline-flex items-center justify-center text-muted active:bg-soft disabled:opacity-30"
             >
               <ChevronDown className="w-4 h-4" />
             </button>
@@ -411,7 +411,7 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
             className={`h-8 md:h-7 px-2.5 rounded-lg text-[12px] font-medium border transition-colors ${
               group.enabled
                 ? 'cb-badge-emerald'
-                : 'bg-[#F3F6F6] border-[#C4D2D0] text-[#6F8588]'
+                : 'bg-surface border-line text-subtle'
             }`}
           >
             {group.enabled ? '启用' : '停用'}
@@ -420,7 +420,7 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
             type="button"
             onClick={() => onEditGroup(group)}
             title="编辑策略组"
-            className="h-8 w-8 md:h-7 md:w-7 rounded-lg inline-flex items-center justify-center text-[#4C6366] hover:text-[#0F766E] hover:bg-[#DCE5E4]"
+            className="h-8 w-8 md:h-7 md:w-7 rounded-lg inline-flex items-center justify-center text-muted hover:text-accent hover:bg-soft"
           >
             <Edit3 className="w-4 h-4" />
           </button>
@@ -428,7 +428,7 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
             <button
               type="button"
               onClick={() => onClearGroup(group.id)}
-              className="h-8 md:h-7 px-2 rounded-lg text-[12px] text-[#4C6366] hover:text-[#8F4C07] hover:bg-[#F2E7D3]"
+              className="h-8 md:h-7 px-2 rounded-lg text-[12px] text-muted hover:text-amber-700 dark:text-amber-300 hover:bg-amber-500/15"
             >
               清空
             </button>
@@ -437,7 +437,7 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
             type="button"
             onClick={() => onDeleteGroup(group)}
             title="移除策略组"
-            className="h-8 w-8 md:h-7 md:w-7 rounded-lg inline-flex items-center justify-center text-[#6F8588] hover:text-[#AA303B] hover:bg-[#F4DFE0]"
+            className="h-8 w-8 md:h-7 md:w-7 rounded-lg inline-flex items-center justify-center text-subtle hover:text-danger hover:bg-dangerSoft"
           >
             <Trash2 className="w-4 h-4" />
           </button>
@@ -445,7 +445,7 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
       </div>
 
       {group.dialerProxyGroup && (
-        <div className="px-3.5 py-1.5 bg-[#D4E8E5]/55 border-b border-[#C4D2D0] text-[12.5px] text-[#0B5A54] flex items-center gap-1.5">
+        <div className="px-3.5 py-1.5 bg-accentSoft border-b border-line text-[12.5px] text-accentInk flex items-center gap-1.5">
           <span className="font-medium">前置:</span>
           <span className="font-mono truncate">{group.dialerProxyGroup}</span>
         </div>
@@ -454,14 +454,14 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
       <div
         ref={setDropRef}
         onClick={(e) => e.stopPropagation()}
-        className="p-2.5 max-h-[440px] min-h-[96px] overflow-y-auto overscroll-y-contain space-y-1.5 bg-[#F3F6F6] cursor-default"
+        className="p-2.5 max-h-[440px] min-h-[96px] overflow-y-auto overscroll-y-contain space-y-1.5 bg-surface cursor-default"
       >
         <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
           {group.proxies.length === 0 ? (
             <button
               type="button"
               onClick={() => onMobilePickNodes(group.id)}
-              className="w-full h-[80px] rounded-xl border border-dashed border-[#A6B9B6] bg-[#E8EEED] hover:border-[#0F766E] flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-[#0B5A54] transition-colors"
+              className="w-full h-[80px] rounded-xl border border-dashed border-lineStrong bg-panel hover:border-accent flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-accentInk transition-colors"
             >
               <Plus className="w-4 h-4" />
               <span>添加节点或策略</span>
@@ -469,7 +469,7 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
           ) : (
             group.proxies.map((proxyName, idx) => {
               let kindLabel = 'node';
-              let kindClass = 'bg-[#DCE5E4] text-[#4C6366]';
+              let kindClass = 'bg-soft text-muted';
               if (BUILTIN_POLICIES.has(proxyName)) {
                 kindLabel = '内置';
                 kindClass = 'cb-badge-ice';

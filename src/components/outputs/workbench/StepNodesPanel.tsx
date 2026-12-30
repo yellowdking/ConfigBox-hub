@@ -90,9 +90,9 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
   }, [allNodes, protoFilter, tagFilter, onlyConnected, onlySelected, selectedNodeIds, latencies, search]);
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col overflow-hidden p-3.5 md:p-5 gap-3.5 bg-[#E3EAE9]">
+    <div className="flex-1 min-h-0 flex flex-col overflow-hidden p-3.5 md:p-5 gap-3.5 bg-transparent">
       <div className="cb-card px-4 py-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 shrink-0">
-        <div className="grid grid-cols-3 sm:inline-flex p-1 rounded-xl bg-[#DCE5E4] border border-[#C4D2D0] gap-1 sm:gap-0">
+        <div className="grid grid-cols-3 sm:inline-flex p-1 rounded-xl bg-soft border border-line gap-1 sm:gap-0">
           {(
             [
               { key: 'all', label: `全部 (${allNodes.length})` },
@@ -106,8 +106,8 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
               onClick={() => onChangeMode(item.key)}
               className={`h-8 sm:h-8 px-2.5 sm:px-4 rounded-lg text-[13.5px] font-medium transition-colors truncate ${
                 mode === item.key
-                  ? 'bg-[#F3F6F6] shadow-sm border border-[#C4D2D0] text-[#0B5A54] font-semibold'
-                  : 'text-[#4C6366] hover:text-[#1B2C2E]'
+                  ? 'bg-surface shadow-sm border border-line text-accentInk font-semibold'
+                  : 'text-muted hover:text-ink'
               }`}
             >
               {item.label}
@@ -115,14 +115,14 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
           ))}
         </div>
 
-        <span className="text-[14px] font-semibold text-[#0B5A54] tabular-nums">
+        <span className="text-[14px] font-semibold text-accentInk tabular-nums">
           已选 {eligibleNodes.length} 个节点
         </span>
       </div>
 
       {mode === 'all' && (
         <div className="cb-card p-6 space-y-4">
-          <div className="text-[15px] font-semibold text-[#1B2C2E] text-center">
+          <div className="text-[15px] font-semibold text-ink text-center">
             已包含全部 {allNodes.length} 个节点
           </div>
           {protoCounts.length > 0 && (
@@ -130,7 +130,7 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
               {protoCounts.map(([proto, cnt]) => (
                 <span
                   key={proto}
-                  className="px-3 py-1.5 rounded-lg bg-[#E8EEED] border border-[#C4D2D0] font-mono text-[13px] font-medium text-[#4C6366]"
+                  className="px-3 py-1.5 rounded-lg bg-panel border border-line font-mono text-[13px] font-medium text-muted"
                 >
                   {proto} · {cnt}
                 </span>
@@ -143,7 +143,7 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
       {mode === 'tags' && (
         <div className="cb-card p-4 overflow-y-auto overscroll-y-contain flex-1">
           {tagCounts.length === 0 ? (
-            <div className="py-12 text-center text-[14px] text-[#6F8588]">
+            <div className="py-12 text-center text-[14px] text-subtle">
               暂无节点标签
             </div>
           ) : (
@@ -155,8 +155,8 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
                     key={tag}
                     className={`flex items-center justify-between px-3.5 py-3 rounded-xl border cursor-pointer transition-colors ${
                       checked
-                        ? 'bg-[#D4E8E5]/70 border-[#0F766E] text-[#0B5A54]'
-                        : 'bg-[#E8EEED] border-[#C4D2D0] text-[#1B2C2E] hover:border-[#A6B9B6]'
+                        ? 'bg-accentSoft border-accent text-accentInk'
+                        : 'bg-panel border-line text-ink hover:border-lineStrong'
                     }`}
                   >
                     <span className="inline-flex items-center gap-2.5 text-[14px] font-medium truncate">
@@ -170,11 +170,11 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
                               : [...selectedTags, tag],
                           )
                         }
-                        className="w-[18px] h-[18px] accent-[#0F766E] shrink-0"
+                        className="w-[18px] h-[18px] accent-[#0d9488] shrink-0"
                       />
                       <span className="truncate">{tag}</span>
                     </span>
-                    <span className="font-mono text-[13px] text-[#6F8588] shrink-0 ml-2">
+                    <span className="font-mono text-[13px] text-subtle shrink-0 ml-2">
                       {cnt}
                     </span>
                   </label>
@@ -190,7 +190,7 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
           <div className="cb-card px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
             <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0 w-full sm:w-auto">
               <div className="relative w-full sm:flex-1 sm:min-w-[200px] sm:max-w-[300px]">
-                <Search className="w-4 h-4 text-[#6F8588] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={search}
@@ -228,7 +228,7 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
                 className={`h-9 px-3 rounded-xl border text-[13px] font-medium transition-colors shrink-0 ${
                   onlyConnected
                     ? 'cb-badge-emerald font-semibold'
-                    : 'bg-[#E8EEED] border-[#C4D2D0] text-[#4C6366] hover:text-[#1B2C2E]'
+                    : 'bg-panel border-line text-muted hover:text-ink'
                 }`}
               >
                 仅已连通
@@ -239,7 +239,7 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
                 className={`h-9 px-3 rounded-xl border text-[13px] font-medium transition-colors shrink-0 ${
                   onlySelected
                     ? 'cb-badge-jade font-semibold'
-                    : 'bg-[#E8EEED] border-[#C4D2D0] text-[#4C6366] hover:text-[#1B2C2E]'
+                    : 'bg-panel border-line text-muted hover:text-ink'
                 }`}
               >
                 仅看已选
@@ -270,7 +270,7 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
 
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain space-y-2 pr-0.5">
             {filteredPoolNodes.length === 0 ? (
-              <div className="cb-card py-12 text-center text-[14px] text-[#6F8588]">
+              <div className="cb-card py-12 text-center text-[14px] text-subtle">
                 无匹配节点
               </div>
             ) : (
@@ -317,8 +317,8 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
                     key={n.id}
                     className={`block px-4 py-3 rounded-xl border cursor-pointer transition-colors ${
                       checked
-                        ? 'bg-[#D4E8E5]/65 border-[#0F766E]'
-                        : 'bg-[#F3F6F6] border-[#C4D2D0] hover:border-[#A6B9B6]'
+                        ? 'bg-accentSoft border-accent'
+                        : 'bg-surface border-line hover:border-lineStrong'
                     }`}
                   >
                     {/* Mobile Compact 2-Row Card */}
@@ -328,23 +328,23 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
                           type="checkbox"
                           checked={checked}
                           onChange={toggleNode}
-                          className="w-[18px] h-[18px] accent-[#0F766E] shrink-0"
+                          className="w-[18px] h-[18px] accent-[#0d9488] shrink-0"
                         />
-                        <span className="px-2 py-0.5 rounded-md bg-[#DCE5E4] font-mono text-[11.5px] font-semibold text-[#4C6366] uppercase shrink-0">
+                        <span className="px-2 py-0.5 rounded-md bg-soft font-mono text-[11.5px] font-semibold text-muted uppercase shrink-0">
                           {n.type}
                         </span>
-                        <span className="text-[14px] font-medium text-[#1B2C2E] truncate flex-1 min-w-0">
+                        <span className="text-[14px] font-medium text-ink truncate flex-1 min-w-0">
                           {n.name}
                         </span>
                         {latencyBadge}
                       </div>
                       <div className="pl-7 flex items-center gap-2 min-w-0 text-[12.5px]">
                         {n.tags[0] && (
-                          <span className="px-2 py-0.5 rounded-md bg-[#E8EEED] border border-[#C4D2D0] text-[#4C6366] shrink-0 max-w-[120px] truncate">
+                          <span className="px-2 py-0.5 rounded-md bg-panel border border-line text-muted shrink-0 max-w-[120px] truncate">
                             {n.tags[0]}
                           </span>
                         )}
-                        <span className="font-mono text-[#6F8588] truncate min-w-0 flex-1">
+                        <span className="font-mono text-subtle truncate min-w-0 flex-1">
                           {formatHostPort(n.server, n.port)}
                         </span>
                       </div>
@@ -356,18 +356,18 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
                         type="checkbox"
                         checked={checked}
                         onChange={toggleNode}
-                        className="w-[18px] h-[18px] accent-[#0F766E]"
+                        className="w-[18px] h-[18px] accent-[#0d9488]"
                       />
-                      <span className="px-2 py-0.5 rounded-md bg-[#DCE5E4] text-center font-mono text-[11.5px] font-semibold text-[#4C6366] uppercase truncate">
+                      <span className="px-2 py-0.5 rounded-md bg-soft text-center font-mono text-[11.5px] font-semibold text-muted uppercase truncate">
                         {n.type}
                       </span>
-                      <span className="text-[14px] font-medium text-[#1B2C2E] truncate">
+                      <span className="text-[14px] font-medium text-ink truncate">
                         {n.name}
                       </span>
-                      <span className="text-[13px] text-[#4C6366] truncate">
+                      <span className="text-[13px] text-muted truncate">
                         {n.tags[0] || ''}
                       </span>
-                      <span className="font-mono text-[13px] text-[#6F8588] truncate">
+                      <span className="font-mono text-[13px] text-subtle truncate">
                         {formatHostPort(n.server, n.port)}
                       </span>
                       <div className="flex justify-end">{latencyBadge}</div>

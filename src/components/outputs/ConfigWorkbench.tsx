@@ -132,6 +132,16 @@ function draftFingerprint(draft: {
   });
 }
 
+function nextUniqueDefaultName(existingNames: string[], base = '新配置'): string {
+  const taken = new Set(existingNames.map((n) => n.trim()));
+  if (!taken.has(base)) return base;
+  for (let i = 2; i < 1000; i += 1) {
+    const candidate = `${base} ${i}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return base;
+}
+
 export interface ConfigWorkbenchProps {
   initial?: OutputSubscription | null;
   initialStep?: 0 | 1 | 2 | 3;
@@ -158,7 +168,11 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
   const [draftId] = useState(() => initial?.id ?? shortId());
   const [createdSaved, setCreatedSaved] = useState(!isCreate);
 
-  const [name, setName] = useState(initial?.name ?? '新配置');
+  const [name, setName] = useState(
+    () =>
+      initial?.name ??
+      nextUniqueDefaultName(snapshot.outputs.map((o) => o.name)),
+  );
   const [alias, setAlias] = useState(initial?.alias ?? '');
   const [templateId, setTemplateId] = useState(
     initial?.templateId || snapshot.templates[0]?.id || '',
@@ -667,9 +681,9 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
   };
 
   return (
-    <div className="cb-card flex flex-col overflow-hidden min-h-[calc(100dvh-148px)] md:h-[calc(100dvh-100px)]">
+    <div className="cb-card cb-card-glow flex flex-col overflow-hidden min-h-[calc(100dvh-148px)] md:h-[calc(100dvh-100px)]">
       {/* Top Bar */}
-      <div className="shrink-0 px-3.5 py-3 md:px-5 bg-[#F3F6F6] border-b border-[#C4D2D0] flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5">
+      <div className="shrink-0 px-3.5 py-3 md:px-5 bg-surface border-b border-line flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5">
         <div className="flex items-center justify-between gap-2.5 min-w-0 xl:flex-1">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
@@ -690,7 +704,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
             />
           </div>
 
-          <div className="hidden xl:inline-flex p-1 rounded-xl bg-[#DCE5E4] border border-[#C4D2D0] gap-1 shrink-0">
+          <div className="hidden xl:inline-flex cb-pill-group shrink-0">
             {(
               [
                 { idx: 0 as const, label: `1. 选策略组 (${selectedGroups.length})` },
@@ -705,10 +719,8 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
                   key={item.idx}
                   type="button"
                   onClick={() => setStep(item.idx)}
-                  className={`px-3.5 py-1.5 rounded-lg text-[13.5px] font-medium transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-[#F3F6F6] shadow-sm border border-[#C4D2D0] text-[#0B5A54] font-semibold'
-                      : 'text-[#4C6366] hover:text-[#1B2C2E]'
+                  className={`cb-pill-tab px-3.5 py-1.5 text-[13.5px] whitespace-nowrap ${
+                    active ? 'cb-pill-tab-active' : ''
                   }`}
                 >
                   {item.label}
@@ -724,7 +736,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
             className="h-9 px-4 cb-btn-primary text-[13.5px] font-semibold inline-flex items-center gap-1.5 shrink-0"
           >
             {isDirty && (
-              <span className="w-2 h-2 rounded-full bg-[#FDE68A] shrink-0" />
+              <span className="w-2 h-2 rounded-full bg-amber-300 shrink-0" />
             )}
             <Save className="w-4 h-4" />
             <span>{saving ? '保存中...' : '保存'}</span>
@@ -732,7 +744,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
         </div>
 
         {/* Tablet / Mobile Step Bar */}
-        <div className="xl:hidden grid grid-cols-4 p-1 rounded-xl bg-[#DCE5E4] border border-[#C4D2D0] gap-1">
+        <div className="xl:hidden cb-pill-group grid grid-cols-4 w-full">
           {(
             [
               { idx: 0 as const, short: '1.策略组', count: selectedGroups.length },
@@ -747,10 +759,8 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
                 key={item.idx}
                 type="button"
                 onClick={() => setStep(item.idx)}
-                className={`h-9 px-1 rounded-lg text-[12.5px] font-medium transition-colors inline-flex items-center justify-center gap-1 min-w-0 ${
-                  active
-                    ? 'bg-[#F3F6F6] shadow-sm border border-[#C4D2D0] text-[#0B5A54] font-semibold'
-                    : 'text-[#4C6366]'
+                className={`cb-pill-tab h-8 px-1 text-[12.5px] inline-flex items-center justify-center gap-1 min-w-0 ${
+                  active ? 'cb-pill-tab-active' : ''
                 }`}
               >
                 <span className="truncate">{item.short}</span>
@@ -860,7 +870,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
       )}
 
       {/* Footer Step Navigation */}
-      <div className="min-h-[58px] shrink-0 px-4 md:px-5 py-2.5 bg-[#F3F6F6] border-t border-[#C4D2D0] flex items-center justify-between gap-3 safe-pb">
+      <div className="min-h-[58px] shrink-0 px-4 md:px-5 py-2.5 bg-surface border-t border-line flex items-center justify-between gap-3 safe-pb">
         <button
           type="button"
           disabled={step === 0}
@@ -960,7 +970,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
                   setConfirmExitOpen(false);
                   onClose();
                 }}
-                className="h-9 px-3.5 cb-btn-secondary text-[13.5px] font-medium text-[#AA303B]"
+                className="h-9 px-3.5 cb-btn-secondary text-[13.5px] font-medium text-danger"
               >
                 不保存离开
               </button>
@@ -977,7 +987,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
             </>
           }
         >
-          <div className="text-[14.5px] text-[#1B2C2E]">
+          <div className="text-[14.5px] text-ink">
             当前配置尚未保存，离开前是否保存？
           </div>
         </ModalShell>

@@ -181,10 +181,10 @@ export const AccountView: React.FC<AccountViewProps> = ({
       <section className="cb-card p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-[17px] font-bold text-[#1B2C2E]">
+            <div className="text-[17px] font-bold text-ink">
               {user.username}
             </div>
-            <div className="text-[13px] text-[#6F8588] mt-0.5">
+            <div className="text-[13px] text-subtle mt-0.5">
               {user.role === 'admin' ? '管理员' : '普通用户'}
             </div>
           </div>
@@ -198,24 +198,24 @@ export const AccountView: React.FC<AccountViewProps> = ({
           </button>
         </div>
 
-        <div className="border-t border-[#C4D2D0] pt-4 space-y-3">
+        <div className="border-t border-line pt-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-[14px] font-medium text-[#1B2C2E]">订阅地址</span>
+            <span className="text-[14px] font-medium text-ink">订阅地址</span>
             <button
               type="button"
               onClick={() => void handleToggleSub()}
               className={`h-9 px-3.5 rounded-xl text-[13.5px] font-medium border ${
-                snapshot.subEnabled ? 'cb-badge-emerald' : 'cb-btn-secondary text-[#6F8588]'
+                snapshot.subEnabled ? 'cb-badge-emerald' : 'cb-btn-secondary text-subtle'
               }`}
             >
               {snapshot.subEnabled ? '已开启' : '已关闭'}
             </button>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-[14px] text-[#4C6366]">重置订阅链接</span>
+            <span className="text-[14px] text-muted">重置订阅链接</span>
             {confirmResetSub ? (
               <div className="flex items-center gap-2">
-                <button type="button" onClick={() => void handleResetSub()} className="h-9 px-3 rounded-xl bg-[#AA303B] text-white text-[13px] font-medium">
+                <button type="button" onClick={() => void handleResetSub()} className="h-9 px-3 rounded-xl bg-rose-600 text-white text-[13px] font-medium">
                   确认
                 </button>
                 <button type="button" onClick={() => setConfirmResetSub(false)} className="h-9 px-3 cb-btn-secondary text-[13px]">
@@ -235,22 +235,22 @@ export const AccountView: React.FC<AccountViewProps> = ({
           </div>
         </div>
 
-        <div className="border-t border-[#C4D2D0] pt-4 flex items-center justify-between">
-          <span className="text-[14px] font-medium text-[#1B2C2E]">接收他人推送</span>
+        <div className="border-t border-line pt-4 flex items-center justify-between">
+          <span className="text-[14px] font-medium text-ink">接收他人推送</span>
           <button
             type="button"
             onClick={() => void handleToggleReceivePush()}
             className={`h-9 px-3.5 rounded-xl text-[13.5px] font-medium border ${
-              user.allowReceivePush ? 'cb-badge-emerald' : 'cb-btn-secondary text-[#6F8588]'
+              user.allowReceivePush ? 'cb-badge-emerald' : 'cb-btn-secondary text-subtle'
             }`}
           >
             {user.allowReceivePush ? '已允许' : '已拒绝'}
           </button>
         </div>
 
-        <div className="border-t border-[#C4D2D0] pt-4 space-y-3">
+        <div className="border-t border-line pt-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-[14px] font-medium text-[#1B2C2E]">恢复密钥</span>
+            <span className="text-[14px] font-medium text-ink">恢复密钥</span>
             <button
               type="button"
               onClick={() => void handleRegenRecovery()}
@@ -268,7 +268,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
                 type="button"
                 onClick={() => void copyToClipboard(recoveryKey).then(() => onNotify('已复制'))}
                 title="复制"
-                className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[#4C6366] hover:text-[#0F766E] shrink-0"
+                className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-muted hover:text-accent shrink-0"
               >
                 <Copy className="w-4 h-4" />
               </button>
@@ -286,7 +286,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
 
       {/* Password */}
       <section className="cb-card p-5 space-y-4">
-        <h2 className="text-[16px] font-semibold text-[#1B2C2E]">修改密码</h2>
+        <h2 className="text-[16px] font-semibold text-ink">修改密码</h2>
         <form onSubmit={handleChangePassword} className="space-y-3">
           <input
             type="password"
@@ -316,8 +316,8 @@ export const AccountView: React.FC<AccountViewProps> = ({
       <section className="cb-card p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <h2 className="text-[16px] font-semibold text-[#1B2C2E] inline-flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#0F766E]" />
+            <h2 className="text-[16px] font-semibold text-ink inline-flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-accent" />
               <span>两步验证</span>
             </h2>
             {user.totpEnabled && (
@@ -335,7 +335,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
                     setConfirmDisableTotp(false);
                     void handleDisableTotp();
                   }}
-                  className="h-9 px-3 rounded-xl bg-[#AA303B] text-white text-[13px] font-medium"
+                  className="h-9 px-3 rounded-xl bg-rose-600 text-white text-[13px] font-medium"
                 >
                   确认关闭
                 </button>
@@ -351,7 +351,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmDisableTotp(true)}
-                className="h-9 px-3.5 cb-btn-secondary text-[13.5px] text-[#AA303B]"
+                className="h-9 px-3.5 cb-btn-secondary text-[13.5px] text-danger"
               >
                 关闭两步验证
               </button>
@@ -371,7 +371,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
           <form onSubmit={handleConfirmTotp} className="space-y-3.5">
             <div className="flex flex-col items-center gap-3 cb-panel p-4">
               <QrCodeSvg value={totpSetup.otpauthUrl} size={180} />
-              <div className="font-mono text-[13px] text-[#4C6366] break-all select-all">
+              <div className="font-mono text-[13px] text-muted break-all select-all">
                 {totpSetup.secret}
               </div>
             </div>
@@ -397,14 +397,14 @@ export const AccountView: React.FC<AccountViewProps> = ({
         {backupCodes && (
           <div className="cb-panel p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[13.5px] font-medium text-[#1B2C2E]">备用码</span>
+              <span className="text-[13.5px] font-medium text-ink">备用码</span>
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() =>
                     void copyToClipboard(backupCodes.join('\n')).then(() => onNotify('已复制'))
                   }
-                  className="text-[13px] text-[#0F766E] inline-flex items-center gap-1"
+                  className="text-[13px] text-accent inline-flex items-center gap-1"
                 >
                   <Check className="w-4 h-4" />
                   <span>复制全部</span>
@@ -418,7 +418,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
                 </button>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2 font-mono text-[13px] text-[#1B2C2E]">
+            <div className="grid grid-cols-2 gap-2 font-mono text-[13px] text-ink">
               {backupCodes.map((c) => (
                 <div key={c}>{c}</div>
               ))}
@@ -430,12 +430,12 @@ export const AccountView: React.FC<AccountViewProps> = ({
       {/* Passkey */}
       <section className="cb-card p-5 space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-[16px] font-semibold text-[#1B2C2E] inline-flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-[#0F766E]" />
+          <h2 className="text-[16px] font-semibold text-ink inline-flex items-center gap-2">
+            <KeyRound className="w-4 h-4 text-accent" />
             <span>Passkey</span>
           </h2>
           {!passkeyAllowed && (
-            <span className="text-[12.5px] text-[#6F8588]">需 HTTPS 域名</span>
+            <span className="text-[12.5px] text-subtle">需 HTTPS 域名</span>
           )}
         </div>
 
@@ -460,7 +460,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
         )}
 
         {passkeys.length === 0 ? (
-          <div className="cb-panel py-6 text-center text-[13.5px] text-[#6F8588]">
+          <div className="cb-panel py-6 text-center text-[13.5px] text-subtle">
             未绑定
           </div>
         ) : (
@@ -468,14 +468,14 @@ export const AccountView: React.FC<AccountViewProps> = ({
             {passkeys.map((pk) => (
               <div key={pk.id} className="cb-panel px-3.5 py-2.5 flex items-center justify-between">
                 <div className="min-w-0">
-                  <div className="text-[14px] font-medium text-[#1B2C2E] truncate">
+                  <div className="text-[14px] font-medium text-ink truncate">
                     {pk.name}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleDeletePasskey(pk.id)}
-                  className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-[#6F8588] hover:text-[#AA303B] hover:bg-[#F4DFE0]"
+                  className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-subtle hover:text-danger hover:bg-dangerSoft"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>

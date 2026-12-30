@@ -7,9 +7,9 @@ import type { AuthStatus } from '../../types';
 
 const LogoMark: React.FC = () => (
   <svg viewBox="0 0 28 28" className="w-8 h-8 shrink-0" aria-hidden="true">
-    <polygon points="14,2 25,8.2 14,14.4 3,8.2" fill="#D4E8E5" stroke="#0F766E" strokeWidth="1.2" strokeLinejoin="round" />
-    <polygon points="3,8.2 14,14.4 14,26 3,19.8" fill="#9AC4BD" stroke="#0F766E" strokeWidth="1.2" strokeLinejoin="round" />
-    <polygon points="25,8.2 14,14.4 14,26 25,19.8" fill="#0F766E" stroke="#0B5E58" strokeWidth="1.2" strokeLinejoin="round" />
+    <polygon points="14,2 25,8.2 14,14.4 3,8.2" fill="#CCFBF1" stroke="#0D9488" strokeWidth="1.2" strokeLinejoin="round" />
+    <polygon points="3,8.2 14,14.4 14,26 3,19.8" fill="#5EEAD4" stroke="#0D9488" strokeWidth="1.2" strokeLinejoin="round" />
+    <polygon points="25,8.2 14,14.4 14,26 25,19.8" fill="#0D9488" stroke="#0F766E" strokeWidth="1.2" strokeLinejoin="round" />
   </svg>
 );
 
@@ -185,12 +185,12 @@ export const AuthView: React.FC<AuthViewProps> = ({
   if (pendingRecoveryKey) {
     return (
       <div className="min-h-[100dvh] w-screen flex items-center justify-center p-4">
-        <div className="cb-card w-full max-w-[440px] p-7 space-y-5">
+        <div className="cb-card cb-card-glow w-full max-w-[440px] p-7 space-y-5">
           <div className="flex items-center gap-3">
             <LogoMark />
-            <h1 className="text-[20px] font-bold text-[#1B2C2E]">保存恢复密钥</h1>
+            <h1 className="text-[20px] font-bold text-ink">保存恢复密钥</h1>
           </div>
-          <div className="cb-panel p-4 font-mono text-[14px] text-[#1B2C2E] break-all select-all leading-relaxed">
+          <div className="cb-panel p-4 font-mono text-[14px] text-ink break-all select-all leading-relaxed">
             {pendingRecoveryKey}
           </div>
           <button
@@ -198,15 +198,15 @@ export const AuthView: React.FC<AuthViewProps> = ({
             onClick={() => void handleCopyRecovery()}
             className="w-full h-10 cb-btn-secondary text-[14px] font-medium inline-flex items-center justify-center gap-2"
           >
-            {copiedKey ? <Check className="w-4 h-4 text-[#136643]" /> : <Copy className="w-4 h-4" />}
+            {copiedKey ? <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-4 h-4" />}
             <span>{copiedKey ? '已复制' : '复制'}</span>
           </button>
-          <label className="flex items-center gap-2.5 text-[14px] text-[#1B2C2E] cursor-pointer">
+          <label className="flex items-center gap-2.5 text-[14px] text-ink cursor-pointer">
             <input
               type="checkbox"
               checked={savedConfirmed}
               onChange={(e) => setSavedConfirmed(e.target.checked)}
-              className="w-[18px] h-[18px] accent-[#0F766E]"
+              className="w-[18px] h-[18px] accent-[#0d9488]"
             />
             <span>已保存恢复密钥</span>
           </label>
@@ -228,10 +228,10 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
   return (
     <div className="min-h-[100dvh] w-screen flex items-center justify-center p-4">
-      <div className="cb-card w-full max-w-[420px] p-7 space-y-5">
+      <div className="cb-card cb-card-glow w-full max-w-[420px] p-7 space-y-5">
         <div className="flex items-center gap-3">
           <LogoMark />
-          <div className="text-[20px] font-bold text-[#1B2C2E] tracking-tight">
+          <div className="text-[20px] font-bold text-ink tracking-tight">
             {status.state === 'pending_totp'
               ? '两步验证'
               : status.state === 'pending_unlock'
@@ -252,7 +252,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               placeholder="验证码或备用码"
               className="cb-input w-full h-11 px-4 font-mono text-[15px]"
             />
-            {error && <div className="text-[13.5px] text-[#AA303B]">{error}</div>}
+            {error && <div className="text-[13.5px] text-danger">{error}</div>}
             <button type="submit" disabled={submitting || !totpCode.trim()} className="w-full h-11 cb-btn-primary text-[15px] font-semibold inline-flex items-center justify-center gap-2">
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>验证</span>
@@ -271,7 +271,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               placeholder="输入登录密码"
               className="cb-input w-full h-11 px-4 text-[15px]"
             />
-            {error && <div className="text-[13.5px] text-[#AA303B]">{error}</div>}
+            {error && <div className="text-[13.5px] text-danger">{error}</div>}
             <button type="submit" disabled={submitting || !unlockPw} className="w-full h-11 cb-btn-primary text-[15px] font-semibold inline-flex items-center justify-center gap-2">
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>解锁</span>
@@ -282,18 +282,18 @@ export const AuthView: React.FC<AuthViewProps> = ({
           </form>
         ) : status.state === 'pending_unlock' ? (
           <div className="space-y-3.5">
-            <div className="grid grid-cols-2 p-1 rounded-xl bg-[#DCE5E4] border border-[#C4D2D0]">
+            <div className="grid grid-cols-2 p-1 rounded-xl bg-soft border border-line">
               <button
                 type="button"
                 onClick={() => { setShowClearMode(false); setError(''); }}
-                className={`h-9 rounded-lg text-[13.5px] font-medium ${!showClearMode ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm font-semibold' : 'text-[#4C6366]'}`}
+                className={`h-9 rounded-lg text-[13.5px] font-medium ${!showClearMode ? 'bg-surface text-accentInk shadow-sm font-semibold' : 'text-muted'}`}
               >
                 恢复数据
               </button>
               <button
                 type="button"
                 onClick={() => { setShowClearMode(true); setError(''); }}
-                className={`h-9 rounded-lg text-[13.5px] font-medium ${showClearMode ? 'bg-[#F3F6F6] text-[#AA303B] shadow-sm font-semibold' : 'text-[#4C6366]'}`}
+                className={`h-9 rounded-lg text-[13.5px] font-medium ${showClearMode ? 'bg-surface text-danger shadow-sm font-semibold' : 'text-muted'}`}
               >
                 清空重建
               </button>
@@ -314,7 +314,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   placeholder="设置新密码"
                   className="cb-input w-full h-11 px-4 text-[15px]"
                 />
-                {error && <div className="text-[13.5px] text-[#AA303B]">{error}</div>}
+                {error && <div className="text-[13.5px] text-danger">{error}</div>}
                 <button type="submit" disabled={submitting || !recoveryKeyInput.trim() || newPassword.length < 6} className="w-full h-11 cb-btn-primary text-[15px] font-semibold">
                   恢复并设置新密码
                 </button>
@@ -328,17 +328,17 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   placeholder="设置新密码"
                   className="cb-input w-full h-11 px-4 text-[15px]"
                 />
-                <label className="flex items-center gap-2.5 text-[13.5px] text-[#AA303B] cursor-pointer">
+                <label className="flex items-center gap-2.5 text-[13.5px] text-danger cursor-pointer">
                   <input
                     type="checkbox"
                     checked={confirmClear}
                     onChange={(e) => setConfirmClear(e.target.checked)}
-                    className="w-[18px] h-[18px] accent-[#AA303B]"
+                    className="w-[18px] h-[18px] accent-[#e11d48]"
                   />
                   <span>确认清空旧配置并重新开始</span>
                 </label>
-                {error && <div className="text-[13.5px] text-[#AA303B]">{error}</div>}
-                <button type="submit" disabled={submitting || !confirmClear || newPassword.length < 6} className="w-full h-11 rounded-xl bg-[#AA303B] text-white text-[15px] font-semibold disabled:opacity-45">
+                {error && <div className="text-[13.5px] text-danger">{error}</div>}
+                <button type="submit" disabled={submitting || !confirmClear || newPassword.length < 6} className="w-full h-11 rounded-xl bg-rose-600 text-white text-[15px] font-semibold disabled:opacity-45">
                   清空并继续
                 </button>
               </form>
@@ -350,18 +350,18 @@ export const AuthView: React.FC<AuthViewProps> = ({
         ) : (
           <>
             {status.initialized && status.registrationEnabled && (
-              <div className="grid grid-cols-2 p-1 rounded-xl bg-[#DCE5E4] border border-[#C4D2D0]">
+              <div className="grid grid-cols-2 p-1 rounded-xl bg-soft border border-line">
                 <button
                   type="button"
                   onClick={() => { setMode('login'); setError(''); }}
-                  className={`h-9 rounded-lg text-[14px] font-medium ${mode === 'login' ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm font-semibold' : 'text-[#4C6366]'}`}
+                  className={`h-9 rounded-lg text-[14px] font-medium ${mode === 'login' ? 'bg-surface text-accentInk shadow-sm font-semibold' : 'text-muted'}`}
                 >
                   登录
                 </button>
                 <button
                   type="button"
                   onClick={() => { setMode('register'); setError(''); }}
-                  className={`h-9 rounded-lg text-[14px] font-medium ${mode === 'register' ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm font-semibold' : 'text-[#4C6366]'}`}
+                  className={`h-9 rounded-lg text-[14px] font-medium ${mode === 'register' ? 'bg-surface text-accentInk shadow-sm font-semibold' : 'text-muted'}`}
                 >
                   注册
                 </button>
@@ -386,7 +386,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 placeholder="密码"
                 className="cb-input w-full h-11 px-4 text-[15px]"
               />
-              {error && <div className="text-[13.5px] text-[#AA303B]">{error}</div>}
+              {error && <div className="text-[13.5px] text-danger">{error}</div>}
               <button
                 type="submit"
                 disabled={submitting || !username.trim() || password.length < 6}
@@ -406,12 +406,12 @@ export const AuthView: React.FC<AuthViewProps> = ({
               >
                 {passkeySubmitting ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin text-[#0F766E]" />
+                    <Loader2 className="w-4 h-4 animate-spin text-accent" />
                     <span>验证中（点击取消）</span>
                   </>
                 ) : (
                   <>
-                    <KeyRound className="w-4 h-4 text-[#0F766E]" />
+                    <KeyRound className="w-4 h-4 text-accent" />
                     <span>Passkey 登录</span>
                   </>
                 )}

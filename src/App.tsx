@@ -8,8 +8,10 @@ import {
   FileCode2,
   Globe,
   Inbox,
+  Moon,
   Shield,
   Share2,
+  Sun,
   User,
   type LucideIcon,
 } from 'lucide-react';
@@ -44,22 +46,22 @@ const IceJadeLogo: React.FC = () => (
   >
     <polygon
       points="14,2 25,8.2 14,14.4 3,8.2"
-      fill="#D4E8E5"
-      stroke="#0F766E"
+      fill="#CCFBF1"
+      stroke="#0D9488"
       strokeWidth="1.2"
       strokeLinejoin="round"
     />
     <polygon
       points="3,8.2 14,14.4 14,26 3,19.8"
-      fill="#9AC4BD"
-      stroke="#0F766E"
+      fill="#5EEAD4"
+      stroke="#0D9488"
       strokeWidth="1.2"
       strokeLinejoin="round"
     />
     <polygon
       points="25,8.2 14,14.4 14,26 25,19.8"
-      fill="#0F766E"
-      stroke="#0B5E58"
+      fill="#0D9488"
+      stroke="#0F766E"
       strokeWidth="1.2"
       strokeLinejoin="round"
     />
@@ -152,6 +154,25 @@ export function App() {
   const [inbox, setInbox] = useState<PushInboxItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<AppModule>('outputs');
+  const [isDark, setIsDark] = useState<boolean>(() =>
+    typeof document !== 'undefined' &&
+    document.documentElement.classList.contains('dark'),
+  );
+
+  const toggleTheme = useCallback(() => {
+    setIsDark((prev) => {
+      const next = !prev;
+      document.documentElement.classList.toggle('dark', next);
+      try {
+        localStorage.setItem('cb_theme', next ? 'dark' : 'light');
+      } catch {
+        // ignore
+      }
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', next ? '#0b0b0f' : '#f4f5f8');
+      return next;
+    });
+  }, []);
 
   const [latencies, setLatencies] = useState<Record<string, LatencyState>>({});
   const [testingLatency, setTestingLatency] = useState(false);
@@ -629,7 +650,7 @@ export function App() {
 
   if (!authStatus) {
     return (
-      <div className="h-[100dvh] w-screen flex items-center justify-center text-[#4C6366] text-[15px] font-medium">
+      <div className="h-[100dvh] w-screen flex items-center justify-center text-muted text-[15px] font-medium">
         加载中...
       </div>
     );
@@ -638,6 +659,29 @@ export function App() {
   if (!authStatus.authenticated || !authStatus.user) {
     return (
       <>
+        <div className="fixed top-4 right-4 z-40">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="切换深色/浅色模式"
+            title="切换深色/浅色模式"
+            className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors shadow-inner shrink-0 ${
+              isDark ? 'bg-zinc-700' : 'bg-slate-300'
+            }`}
+          >
+            <span
+              className={`inline-flex h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200 items-center justify-center ${
+                isDark ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            >
+              {isDark ? (
+                <Moon className="w-3 h-3 text-slate-700" />
+              ) : (
+                <Sun className="w-3 h-3 text-amber-500" />
+              )}
+            </span>
+          </button>
+        </div>
         <AuthView
           status={authStatus}
           onAuthenticated={handleAuthenticated}
@@ -648,10 +692,10 @@ export function App() {
         />
         {toast && (
           <div
-            className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl cb-card text-[14px] font-semibold shadow-lg ${
+            className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl cb-popover text-[14px] font-semibold ${
               toast.isError
-                ? 'border-[#E3B9BC] bg-[#F4DFE0] text-[#AA303B]'
-                : 'border-[#9AC4BD] text-[#1B2C2E]'
+                ? 'border-rose-400/40 text-danger'
+                : 'text-ink'
             }`}
           >
             {toast.text}
@@ -663,7 +707,7 @@ export function App() {
 
   if (loading || !snapshot) {
     return (
-      <div className="h-[100dvh] w-screen flex items-center justify-center text-[#4C6366] text-[15px] font-medium">
+      <div className="h-[100dvh] w-screen flex items-center justify-center text-muted text-[15px] font-medium">
         加载中...
       </div>
     );
@@ -712,12 +756,12 @@ export function App() {
   ];
 
   return (
-    <div className="h-[100dvh] w-screen flex flex-col text-[#1B2C2E] overflow-hidden relative">
+    <div className="h-[100dvh] w-screen flex flex-col text-ink overflow-hidden relative">
       {/* TopBar (60px) */}
       <header className="h-[60px] shrink-0 px-4 md:px-6 cb-topbar flex items-center justify-between gap-3 md:gap-4 select-none z-20">
         <div className="flex items-center gap-2.5 md:gap-3 min-w-0 flex-1">
           <IceJadeLogo />
-          <span className="hidden sm:inline text-[18px] font-bold text-[#1B2C2E] tracking-tight shrink-0">
+          <span className="hidden sm:inline text-[18px] font-bold text-ink tracking-tight shrink-0">
             ConfigBox Hub
           </span>
           {snapshot.outputs.length > 0 && (
@@ -738,19 +782,21 @@ export function App() {
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab('outputs')}
-            className={`h-10 px-3 sm:px-3.5 rounded-xl border text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors ${
+            className={`h-9 px-3 sm:px-3.5 rounded-full border text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors ${
               snapshot.subServerRunning
                 ? 'cb-badge-emerald'
-                : 'cb-btn-secondary text-[#4C6366]'
+                : 'cb-btn-secondary text-muted'
             }`}
           >
             <span
-              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                snapshot.subServerRunning ? 'bg-[#136643]' : 'bg-[#6F8588]'
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                snapshot.subServerRunning
+                  ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.65)]'
+                  : 'bg-subtle'
               }`}
             />
             <span className="hidden sm:inline">
@@ -758,13 +804,35 @@ export function App() {
             </span>
             <span className="sm:hidden">订阅</span>
           </button>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="切换深色/浅色模式"
+            title="切换深色/浅色模式"
+            className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors shadow-inner shrink-0 ${
+              isDark ? 'bg-zinc-700' : 'bg-slate-300'
+            }`}
+          >
+            <span
+              className={`inline-flex h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200 items-center justify-center ${
+                isDark ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            >
+              {isDark ? (
+                <Moon className="w-3 h-3 text-slate-700" />
+              ) : (
+                <Sun className="w-3 h-3 text-amber-500" />
+              )}
+            </span>
+          </button>
         </div>
       </header>
 
       {/* Main Layout Below TopBar */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        {/* Desktop Left Navigation Rail (208px) */}
-        <aside className="hidden md:flex w-[208px] shrink-0 cb-sidebar px-3 py-4 flex-col gap-1.5 select-none">
+        {/* Desktop Left Navigation Rail (212px) */}
+        <aside className="hidden md:flex w-[212px] shrink-0 cb-sidebar px-3 py-4 flex-col gap-1.5 select-none">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isSelected = activeTab === item.key;
@@ -773,26 +841,26 @@ export function App() {
                 key={item.key}
                 type="button"
                 onClick={() => setActiveTab(item.key)}
-                className={`w-full h-11 px-3.5 rounded-xl flex items-center justify-between text-[15px] transition-colors ${
+                className={`w-full h-11 px-3.5 rounded-2xl flex items-center justify-between text-[15px] transition-all ${
                   isSelected
                     ? 'cb-nav-active'
-                    : 'text-[#4C6366] hover:text-[#1B2C2E] hover:bg-[#DCE5E4]/75 font-medium border border-transparent'
+                    : 'text-muted hover:text-ink hover:bg-hover font-medium border border-transparent'
                 }`}
               >
                 <span className="inline-flex items-center gap-2.5">
                   <Icon
                     className={`w-[18px] h-[18px] ${
-                      isSelected ? 'text-[#0F766E]' : 'text-[#6F8588]'
+                      isSelected ? 'text-accent' : 'text-subtle'
                     }`}
                   />
                   <span>{item.label}</span>
                 </span>
                 {typeof item.count === 'number' && (
                   <span
-                    className={`font-mono text-[12.5px] font-semibold tabular-nums px-2 py-0.5 rounded-md ${
+                    className={`font-mono text-[12px] font-semibold tabular-nums px-2 py-0.5 rounded-full ${
                       isSelected
-                        ? 'bg-[#F3F6F6]/70 text-[#0B5A54]'
-                        : 'bg-[#DCE5E4]/80 text-[#4C6366]'
+                        ? 'bg-accentSoft text-accentInk'
+                        : 'bg-soft text-muted'
                     }`}
                   >
                     {item.count}
@@ -1071,22 +1139,22 @@ export function App() {
               key={item.key}
               type="button"
               onClick={() => setActiveTab(item.key)}
-              className={`h-14 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors ${
+              className={`h-14 rounded-2xl flex flex-col items-center justify-center gap-1 transition-colors ${
                 isSelected
                   ? 'cb-nav-active'
-                  : 'text-[#4C6366] active:bg-[#DCE5E4]/75 font-medium border border-transparent'
+                  : 'text-muted active:bg-hover font-medium border border-transparent'
               }`}
             >
               <span className="relative inline-flex items-center justify-center">
                 <Icon
                   className={`w-5 h-5 ${
-                    isSelected ? 'text-[#0F766E]' : 'text-[#6F8588]'
+                    isSelected ? 'text-accent' : 'text-subtle'
                   }`}
                 />
                 {typeof item.count === 'number' && (
                   <span
                     className={`ml-1 font-mono text-[11.5px] font-semibold tabular-nums ${
-                      isSelected ? 'text-[#0B5A54]' : 'text-[#6F8588]'
+                      isSelected ? 'text-accentInk' : 'text-subtle'
                     }`}
                   >
                     {item.count}
@@ -1101,8 +1169,8 @@ export function App() {
 
       {/* File Drop Overlay */}
       {fileDragActive && (
-        <div className="fixed inset-0 z-40 bg-[#0F766E]/10 backdrop-blur-[2px] border-2 border-dashed border-[#0F766E] m-3 rounded-2xl flex items-center justify-center pointer-events-none">
-          <div className="px-6 py-4 rounded-xl cb-card text-[16px] font-semibold text-[#0B5A54]">
+        <div className="fixed inset-0 z-40 bg-accent/10 backdrop-blur-sm border-2 border-dashed border-accent m-3 rounded-3xl flex items-center justify-center pointer-events-none">
+          <div className="px-6 py-4 rounded-2xl cb-popover text-[16px] font-semibold text-accentInk">
             松开导入配置或节点
           </div>
         </div>
@@ -1176,7 +1244,7 @@ export function App() {
               }}
               className="w-full h-11 cb-btn-secondary text-[14px] font-medium inline-flex items-center justify-center gap-2"
             >
-              <Globe className="w-4 h-4 text-[#0F766E]" />
+              <Globe className="w-4 h-4 text-accent" />
               <span>仅提取节点</span>
             </button>
           </div>
@@ -1186,10 +1254,10 @@ export function App() {
       {/* Bottom-Right Toast */}
       {toast && (
         <div
-          className={`fixed bottom-[76px] left-4 right-4 md:bottom-6 md:left-auto md:right-6 z-50 px-4 py-3 rounded-xl cb-card text-[14px] font-semibold transition-all flex items-center justify-between md:justify-start gap-3 shadow-lg ${
+          className={`fixed bottom-[76px] left-4 right-4 md:bottom-6 md:left-auto md:right-6 z-50 px-4 py-3 rounded-2xl cb-popover text-[14px] font-semibold transition-all flex items-center justify-between md:justify-start gap-3 ${
             toast.isError
-              ? 'border-[#E3B9BC] bg-[#F4DFE0] text-[#AA303B]'
-              : 'border-[#9AC4BD] text-[#1B2C2E]'
+              ? 'border-rose-400/40 text-danger'
+              : 'text-ink'
           }`}
         >
           <span>{toast.text}</span>
@@ -1201,7 +1269,7 @@ export function App() {
                 setToast(null);
                 if (fn) void fn();
               }}
-              className="px-3 py-1 rounded-lg cb-badge-jade text-[13px] font-semibold transition-colors"
+              className="px-3 py-1 rounded-full cb-badge-jade text-[13px] font-semibold transition-colors"
             >
               撤销
             </button>

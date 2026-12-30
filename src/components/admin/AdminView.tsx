@@ -63,7 +63,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   if (!overview) {
     return (
-      <div className="py-12 text-center text-[15px] text-[#4C6366]">加载中...</div>
+      <div className="py-12 text-center text-[15px] text-muted">加载中...</div>
     );
   }
 
@@ -82,7 +82,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             className={`h-10 px-4 rounded-xl text-[14px] font-medium border ${
               overview.registrationEnabled
                 ? 'cb-badge-emerald'
-                : 'cb-btn-secondary text-[#6F8588]'
+                : 'cb-btn-secondary text-subtle'
             }`}
           >
             开放注册：{overview.registrationEnabled ? '开启' : '关闭'}
@@ -98,7 +98,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             className={`h-10 px-4 rounded-xl text-[14px] font-medium border ${
               overview.globalPushEnabled
                 ? 'cb-badge-emerald'
-                : 'cb-btn-secondary text-[#6F8588]'
+                : 'cb-btn-secondary text-subtle'
             }`}
           >
             全局推送：{overview.globalPushEnabled ? '开启' : '关闭'}
@@ -123,7 +123,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
             <div key={u.id} className="cb-card p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-[15.5px] font-bold text-[#1B2C2E] truncate">
+                  <span className="text-[15.5px] font-bold text-ink truncate">
                     {u.username}
                   </span>
                   {u.role === 'admin' && (
@@ -149,7 +149,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   className={`h-8 px-3 rounded-lg text-[12.5px] font-medium border shrink-0 ${
                     u.canPush
                       ? 'cb-badge-emerald'
-                      : 'cb-btn-secondary text-[#6F8588]'
+                      : 'cb-btn-secondary text-subtle'
                   }`}
                 >
                   推送：{u.canPush ? '允许' : '禁止'}
@@ -188,11 +188,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   </button>
                 )}
                 {!u.totpEnabled && u.passkeyCount === 0 && (
-                  <span className="text-[#6F8588]">验证：密码</span>
+                  <span className="text-subtle">验证：密码</span>
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#C4D2D0]/60">
+              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-line">
                 <button
                   type="button"
                   onClick={() => {
@@ -232,7 +232,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                               .then(() => onNotify('已删除'))
                               .catch((err) => onNotify(formatError(err), true))
                           }
-                          className="h-9 px-3 rounded-xl bg-[#AA303B] text-white text-[13px]"
+                          className="h-9 px-3 rounded-xl bg-rose-600 text-white text-[13px]"
                         >
                           确认
                         </button>
@@ -248,7 +248,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setDeleteTargetId(u.id)}
-                        className="h-9 px-3 rounded-xl text-[13px] text-[#AA303B] bg-[#F4DFE0]/70 inline-flex items-center gap-1 ml-auto"
+                        className="h-9 px-3 rounded-xl text-[13px] text-danger bg-dangerSoft inline-flex items-center gap-1 ml-auto"
                       >
                         <Trash2 className="w-4 h-4" />
                         <span>删除</span>
@@ -267,21 +267,21 @@ export const AdminView: React.FC<AdminViewProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-[#C4D2D0] bg-[#E8EEED] text-[13.5px] font-semibold text-[#4C6366]">
+              <tr className="border-b border-line bg-panel text-[13.5px] font-semibold text-muted">
                 <th className="py-3.5 px-5">用户</th>
                 <th className="py-3.5 px-4">推送权限</th>
                 <th className="py-3.5 px-4">验证方式</th>
                 <th className="py-3.5 px-5 text-right">操作</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#C4D2D0]/80 text-[14px]">
+            <tbody className="divide-y divide-line text-[14px]">
               {overview.users.map((u) => {
                 const isSelf = u.id === currentUser.id;
                 return (
-                  <tr key={u.id} className="hover:bg-[#E8EEED]/50">
+                  <tr key={u.id} className="hover:bg-panel/50">
                     <td className="py-3.5 px-5">
                       <div className="flex items-center gap-2">
-                        <span className="text-[15px] font-semibold text-[#1B2C2E]">
+                        <span className="text-[15px] font-semibold text-ink">
                           {u.username}
                         </span>
                         {u.role === 'admin' && (
@@ -309,13 +309,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
                         className={`h-9 px-3.5 rounded-xl text-[13px] font-medium border ${
                           u.canPush
                             ? 'cb-badge-emerald'
-                            : 'cb-btn-secondary text-[#6F8588]'
+                            : 'cb-btn-secondary text-subtle'
                         }`}
                       >
                         {u.canPush ? '允许' : '禁止'}
                       </button>
                     </td>
-                    <td className="py-3.5 px-4 text-[13px] text-[#4C6366]">
+                    <td className="py-3.5 px-4 text-[13px] text-muted">
                       <div className="flex flex-wrap items-center gap-2">
                         {u.totpEnabled && (
                           <button
@@ -350,7 +350,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                           </button>
                         )}
                         {!u.totpEnabled && u.passkeyCount === 0 && (
-                          <span className="text-[#6F8588]">密码</span>
+                          <span className="text-subtle">密码</span>
                         )}
                       </div>
                     </td>
@@ -395,7 +395,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                       .then(() => onNotify('已删除'))
                                       .catch((err) => onNotify(formatError(err), true))
                                   }
-                                  className="h-9 px-3 rounded-xl bg-[#AA303B] text-white text-[13px]"
+                                  className="h-9 px-3 rounded-xl bg-rose-600 text-white text-[13px]"
                                 >
                                   确认
                                 </button>
@@ -412,7 +412,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                                 type="button"
                                 onClick={() => setDeleteTargetId(u.id)}
                                 title="删除"
-                                className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#6F8588] hover:text-[#AA303B] hover:bg-[#F4DFE0]"
+                                className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-subtle hover:text-danger hover:bg-dangerSoft"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
