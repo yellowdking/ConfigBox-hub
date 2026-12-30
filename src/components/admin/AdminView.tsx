@@ -3,6 +3,7 @@ import { RefreshCw, Trash2 } from 'lucide-react';
 import { authApi } from '../../authApi';
 import { formatError } from '../../api';
 import { ModalShell } from '../common/ModalShell';
+import { SpotlightCard } from '../common/Motion';
 import type { AdminOverview, AdminUserMeta, AuthUser } from '../../types';
 
 export interface AdminViewProps {
@@ -69,7 +70,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="cb-card p-5 flex flex-wrap items-center justify-between gap-3">
+      <SpotlightCard staggerIndex={0} className="cb-card p-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
@@ -113,7 +114,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           <RefreshCw className="w-4 h-4" />
           <span>刷新</span>
         </button>
-      </div>
+      </SpotlightCard>
 
       {/* Mobile User Cards */}
       <div className="md:hidden space-y-3">

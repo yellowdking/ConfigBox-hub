@@ -351,7 +351,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
                       title={isActive ? '当前激活配置' : '设为当前配置'}
                       className={`w-3 h-3 rounded-full shrink-0 transition-all ${
                         isActive
-                          ? 'bg-accent ring-4 ring-accentSoft shadow-[0_0_10px_rgba(200,75,40,0.45)]'
+                          ? 'bg-accent ring-4 ring-accentSoft shadow-[0_0_10px_rgba(238,140,86,0.48)]'
                           : 'bg-lineStrong hover:bg-accent/70 cursor-pointer'
                       }`}
                     />

@@ -42,6 +42,7 @@ export default {
         accentHover: 'var(--cb-accent-hover)',
         accentInk: 'var(--cb-accent-ink)',
         accentSoft: 'var(--cb-accent-soft)',
+        onAccent: 'var(--cb-on-accent)',
         danger: 'var(--cb-danger)',
         dangerSoft: 'var(--cb-danger-soft)',
       },

@@ -13,6 +13,7 @@ import { authApi } from '../../authApi';
 import { formatError } from '../../api';
 import { copyToClipboard } from '../../utils/clipboard';
 import { QrCodeSvg } from '../common/QrCodeSvg';
+import { SpotlightCard } from '../common/Motion';
 import type { AuthUser, PasskeyItem, WorkspaceSnapshot } from '../../types';
 
 export interface AccountViewProps {
@@ -178,7 +179,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {/* Profile & Subscription */}
-      <section className="cb-card p-5 space-y-4">
+      <SpotlightCard staggerIndex={0} className="cb-card p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div>
             <div className="text-[17px] font-bold text-ink">
@@ -282,10 +283,10 @@ export const AccountView: React.FC<AccountViewProps> = ({
             </div>
           )}
         </div>
-      </section>
+      </SpotlightCard>
 
       {/* Password */}
-      <section className="cb-card p-5 space-y-4">
+      <SpotlightCard staggerIndex={1} className="cb-card p-5 space-y-4">
         <h2 className="text-[16px] font-semibold text-ink">修改密码</h2>
         <form onSubmit={handleChangePassword} className="space-y-3">
           <input
@@ -310,10 +311,10 @@ export const AccountView: React.FC<AccountViewProps> = ({
             更新密码
           </button>
         </form>
-      </section>
+      </SpotlightCard>
 
       {/* 2FA */}
-      <section className="cb-card p-5 space-y-4">
+      <SpotlightCard staggerIndex={2} className="cb-card p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h2 className="text-[16px] font-semibold text-ink inline-flex items-center gap-2">
@@ -425,10 +426,10 @@ export const AccountView: React.FC<AccountViewProps> = ({
             </div>
           </div>
         )}
-      </section>
+      </SpotlightCard>
 
       {/* Passkey */}
-      <section className="cb-card p-5 space-y-4">
+      <SpotlightCard staggerIndex={3} className="cb-card p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-[16px] font-semibold text-ink inline-flex items-center gap-2">
             <KeyRound className="w-4 h-4 text-accent" />
@@ -483,7 +484,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
             ))}
           </div>
         )}
-      </section>
+      </SpotlightCard>
     </div>
   );
 };

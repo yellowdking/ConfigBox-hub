@@ -7,9 +7,9 @@ import type { AuthStatus } from '../../types';
 
 const LogoMark: React.FC = () => (
   <svg viewBox="0 0 28 28" className="w-8 h-8 shrink-0" aria-hidden="true">
-    <polygon points="14,2 25,8.2 14,14.4 3,8.2" fill="#FAF7F2" stroke="#C84B28" strokeWidth="1.2" strokeLinejoin="round" />
-    <polygon points="3,8.2 14,14.4 14,26 3,19.8" fill="#C84B28" stroke="#A93C1E" strokeWidth="1.2" strokeLinejoin="round" />
-    <polygon points="25,8.2 14,14.4 14,26 25,19.8" fill="#1C1917" stroke="#292524" strokeWidth="1.2" strokeLinejoin="round" />
+    <polygon points="14,2 25,8.2 14,14.4 3,8.2" fill="#FFF5EA" stroke="#E38652" strokeWidth="1.2" strokeLinejoin="round" />
+    <polygon points="3,8.2 14,14.4 14,26 3,19.8" fill="#F0945E" stroke="#DC7B46" strokeWidth="1.2" strokeLinejoin="round" />
+    <polygon points="25,8.2 14,14.4 14,26 25,19.8" fill="#292524" stroke="#44403C" strokeWidth="1.2" strokeLinejoin="round" />
   </svg>
 );
 
@@ -282,18 +282,18 @@ export const AuthView: React.FC<AuthViewProps> = ({
           </form>
         ) : status.state === 'pending_unlock' ? (
           <div className="space-y-3.5">
-            <div className="grid grid-cols-2 p-1 rounded-xl bg-soft border border-line">
+            <div className="cb-pill-group w-full grid grid-cols-2">
               <button
                 type="button"
                 onClick={() => { setShowClearMode(false); setError(''); }}
-                className={`h-9 rounded-lg text-[13.5px] font-medium ${!showClearMode ? 'bg-surface text-accentInk shadow-sm font-semibold' : 'text-muted'}`}
+                className={`cb-pill-tab h-9 text-[13.5px] ${!showClearMode ? 'cb-pill-tab-active' : ''}`}
               >
                 恢复数据
               </button>
               <button
                 type="button"
                 onClick={() => { setShowClearMode(true); setError(''); }}
-                className={`h-9 rounded-lg text-[13.5px] font-medium ${showClearMode ? 'bg-surface text-danger shadow-sm font-semibold' : 'text-muted'}`}
+                className={`cb-pill-tab h-9 text-[13.5px] ${showClearMode ? 'cb-pill-tab-active !text-danger' : ''}`}
               >
                 清空重建
               </button>
@@ -350,18 +350,18 @@ export const AuthView: React.FC<AuthViewProps> = ({
         ) : (
           <>
             {status.initialized && status.registrationEnabled && (
-              <div className="grid grid-cols-2 p-1 rounded-xl bg-soft border border-line">
+              <div className="cb-pill-group w-full grid grid-cols-2">
                 <button
                   type="button"
                   onClick={() => { setMode('login'); setError(''); }}
-                  className={`h-9 rounded-lg text-[14px] font-medium ${mode === 'login' ? 'bg-surface text-accentInk shadow-sm font-semibold' : 'text-muted'}`}
+                  className={`cb-pill-tab h-9 text-[14px] ${mode === 'login' ? 'cb-pill-tab-active' : ''}`}
                 >
                   登录
                 </button>
                 <button
                   type="button"
                   onClick={() => { setMode('register'); setError(''); }}
-                  className={`h-9 rounded-lg text-[14px] font-medium ${mode === 'register' ? 'bg-surface text-accentInk shadow-sm font-semibold' : 'text-muted'}`}
+                  className={`cb-pill-tab h-9 text-[14px] ${mode === 'register' ? 'cb-pill-tab-active' : ''}`}
                 >
                   注册
                 </button>

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Loader2, RefreshCw, Search, Send, Trash2 } from 'lucide-react';
 import { authApi } from '../../authApi';
 import { formatError } from '../../api';
+import { SpotlightCard } from '../common/Motion';
 import type { AuthUser, PushInboxItem, WorkspaceSnapshot } from '../../types';
 
 export interface PushViewProps {
@@ -119,7 +120,7 @@ export const PushView: React.FC<PushViewProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {/* Send card */}
-      <section className="cb-card p-5 space-y-4">
+      <SpotlightCard staggerIndex={0} className="cb-card p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-[16px] font-semibold text-ink">发送</h2>
           {!globalPushEnabled ? (
@@ -148,14 +149,12 @@ export const PushView: React.FC<PushViewProps> = ({
             />
           </div>
 
-          <div className="inline-flex p-1 rounded-xl bg-soft border border-line">
+          <div className="cb-pill-group">
             <button
               type="button"
               onClick={() => setKind('output')}
-              className={`px-4 py-1.5 rounded-lg text-[13.5px] font-medium ${
-                kind === 'output'
-                  ? 'bg-surface text-accentInk shadow-sm font-semibold'
-                  : 'text-muted'
+              className={`cb-pill-tab px-4 py-1.5 text-[13.5px] ${
+                kind === 'output' ? 'cb-pill-tab-active' : ''
               }`}
             >
               配置
@@ -163,10 +162,8 @@ export const PushView: React.FC<PushViewProps> = ({
             <button
               type="button"
               onClick={() => setKind('nodes')}
-              className={`px-4 py-1.5 rounded-lg text-[13.5px] font-medium ${
-                kind === 'nodes'
-                  ? 'bg-surface text-accentInk shadow-sm font-semibold'
-                  : 'text-muted'
+              className={`cb-pill-tab px-4 py-1.5 text-[13.5px] ${
+                kind === 'nodes' ? 'cb-pill-tab-active' : ''
               }`}
             >
               节点
@@ -274,10 +271,10 @@ export const PushView: React.FC<PushViewProps> = ({
             <span>发送</span>
           </button>
         </form>
-      </section>
+      </SpotlightCard>
 
       {/* Inbox card */}
-      <section className="cb-card p-5 space-y-4">
+      <SpotlightCard staggerIndex={1} className="cb-card p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-[16px] font-semibold text-ink">
             收件箱 ({inbox.length})
@@ -337,7 +334,7 @@ export const PushView: React.FC<PushViewProps> = ({
             ))}
           </div>
         )}
-      </section>
+      </SpotlightCard>
     </div>
   );
 };
