@@ -1464,6 +1464,7 @@ impl SubscriptionProvider for TenantHub {
         let lookup_key = if normalized.is_empty() { "active" } else { normalized };
         let key_hash = crypto::derive_sub_key_hash(&sub_secret, lookup_key);
         let blob = self.db.get_sub_snapshot_blob(&sub_id, &key_hash).ok()??;
+        let etag = crypto::sha256_hex(&blob)[..32].to_string();
         let enc_key = crypto::derive_sub_enc_key(&sub_secret);
         let plaintext = crypto::aes_gcm_decrypt(&enc_key, key_hash.as_bytes(), &blob).ok()?;
         let plain: SubSnapshotPlain = serde_json::from_slice(&plaintext).ok()?;
@@ -1471,6 +1472,7 @@ impl SubscriptionProvider for TenantHub {
             profile_name: plain.profile_name,
             yaml_content: plain.yaml_content,
             subscription_userinfo: plain.subscription_userinfo,
+            etag,
         })
     }
 }

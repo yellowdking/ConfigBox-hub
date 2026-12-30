@@ -35,6 +35,8 @@ const SUPPORTED_SCHEMES: &[&str] = &[
     "wg",
     "ss",
     "ssr",
+    "mieru",
+    "mierus",
 ];
 
 pub fn looks_like_uri_list(text: &str) -> bool {
@@ -98,6 +100,7 @@ pub fn parse_uri(uri: &str) -> Result<ProxyNode, String> {
         "wireguard" | "wg" => parse_wireguard(trimmed),
         "ss" => parse_shadowsocks(trimmed),
         "ssr" => parse_ssr(trimmed),
+        "mieru" | "mierus" => parse_mieru(trimmed),
         _ => Err(format!("暂不支持该协议 URI：{scheme}，请改用 YAML 手动导入")),
     }
 }
@@ -203,6 +206,77 @@ fn parse_socks_or_http(raw: &str, proxy_type: &str) -> Result<ProxyNode, String>
     }
 
     Ok(build_custom_node(name, proxy_type, parsed.server, parsed.port, &map))
+}
+
+fn parse_mieru(raw: &str) -> Result<ProxyNode, String> {
+    let parsed = parse_authority_uri(raw, 443)?;
+    let name = parsed
+        .fragment
+        .unwrap_or_else(|| format!("mieru-{}:{}", parsed.server, parsed.port));
+
+    let mut map: YamlMap = IndexMap::new();
+    map.insert("name".into(), Value::String(name.clone()));
+    map.insert("type".into(), Value::String("mieru".into()));
+    map.insert("server".into(), Value::String(parsed.server.clone()));
+
+    let port_range = non_blank(
+        parsed
+            .query
+            .get("port-range")
+            .or_else(|| parsed.query.get("port_range"))
+            .or_else(|| parsed.query.get("portrange")),
+    );
+    if let Some(ref pr) = port_range {
+        map.insert("port-range".into(), Value::String(pr.clone()));
+    } else {
+        map.insert("port".into(), Value::Number(parsed.port.into()));
+    }
+
+    let transport = non_blank(
+        parsed
+            .query
+            .get("transport")
+            .or_else(|| parsed.query.get("protocol")),
+    )
+    .map(|s| s.to_ascii_uppercase())
+    .unwrap_or_else(|| "TCP".to_string());
+    map.insert("transport".into(), Value::String(transport));
+    map.insert("udp".into(), Value::Bool(true));
+
+    if let Some(user_info) = parsed.raw_user_info.as_deref() {
+        if !user_info.trim().is_empty() {
+            if let Some((u, p)) = user_info.split_once(':') {
+                map.insert("username".into(), Value::String(url_decode(u)));
+                map.insert("password".into(), Value::String(url_decode(p)));
+            } else {
+                map.insert("username".into(), Value::String(url_decode(user_info)));
+            }
+        }
+    }
+    if let Some(u) = non_blank(parsed.query.get("username")) {
+        map.insert("username".into(), Value::String(u));
+    }
+    if let Some(p) = non_blank(parsed.query.get("password")) {
+        map.insert("password".into(), Value::String(p));
+    }
+    if let Some(mux) = non_blank(parsed.query.get("multiplexing")) {
+        map.insert("multiplexing".into(), Value::String(mux));
+    }
+    if let Some(hm) = non_blank(
+        parsed
+            .query
+            .get("handshake-mode")
+            .or_else(|| parsed.query.get("handshake_mode")),
+    ) {
+        map.insert("handshake-mode".into(), Value::String(hm));
+    }
+
+    let effective_port = port_range
+        .as_deref()
+        .and_then(|pr| pr.split('-').next()?.trim().parse::<u16>().ok())
+        .filter(|&p| p > 0)
+        .unwrap_or(parsed.port);
+    Ok(build_custom_node(name, "mieru", parsed.server, effective_port, &map))
 }
 
 fn parse_trojan(raw: &str) -> Result<ProxyNode, String> {
@@ -1535,10 +1609,21 @@ pub fn node_to_uri(node: &ProxyNode) -> Option<String> {
     } else {
         val_to_string(map.get("server"))?.trim().to_string()
     };
+    let port_range = val_to_string(map.get("port-range"))
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     let port = if node.port > 0 {
         node.port
+    } else if let Some(p) = val_to_u16(map.get("port")).filter(|&p| p > 0) {
+        p
+    } else if let Some(p) = port_range
+        .as_deref()
+        .and_then(|pr| pr.split('-').next()?.trim().parse::<u16>().ok())
+        .filter(|&p| p > 0)
+    {
+        p
     } else {
-        val_to_u16(map.get("port")).filter(|&p| p > 0)?
+        return None;
     };
     if server.is_empty() || port == 0 {
         return None;
@@ -2050,6 +2135,39 @@ pub fn node_to_uri(node: &ProxyNode) -> Option<String> {
                 encode_component(&priv_key)
             ))
         }
+        "mieru" => {
+            let username = val_to_string(map.get("username")).unwrap_or_default();
+            let password = val_to_string(map.get("password")).unwrap_or_default();
+            let auth = if !username.is_empty() || !password.is_empty() {
+                format!(
+                    "{}:{}@",
+                    encode_component(&username),
+                    encode_component(&password)
+                )
+            } else {
+                String::new()
+            };
+            let mut params: Vec<(&str, String)> = Vec::new();
+            let transport = val_to_string(map.get("transport"))
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "TCP".to_string());
+            params.push(("transport", transport));
+            if let Some(pr) = port_range {
+                params.push(("port-range", pr));
+            }
+            if let Some(mux) = val_to_string(map.get("multiplexing")).filter(|s| !s.trim().is_empty()) {
+                params.push(("multiplexing", mux));
+            }
+            if let Some(hm) = val_to_string(map.get("handshake-mode")).filter(|s| !s.trim().is_empty()) {
+                params.push(("handshake-mode", hm));
+            }
+            let qs = build_query_string(&params);
+            if qs.is_empty() {
+                Some(format!("mieru://{auth}{hp}#{frag}"))
+            } else {
+                Some(format!("mieru://{auth}{hp}?{qs}#{frag}"))
+            }
+        }
         _ => None,
     }
 }
@@ -2154,6 +2272,8 @@ mod tests {
             "socks5://u:p@198.51.100.5:1080#Socks-Node",
             "https://u:p@http.example.com:443#HTTPS-Node",
             "wireguard://cHJpdg%3D%3D@wg.example.com:51820?publickey=cHViPQ%3D%3D&address=10.0.0.2&mtu=1420#WG-Node",
+            "mieru://alice:secret@mieru.example.com:2999?transport=TCP&multiplexing=MULTIPLEXING_LOW#Mieru-TCP",
+            "mieru://bob:pass@mieru.example.com:2090?transport=UDP&port-range=2090-2099#Mieru-Range",
         ];
 
         let parsed_nodes: Vec<ProxyNode> = uris.iter().map(|u| parse_uri(u).unwrap()).collect();

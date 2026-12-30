@@ -431,6 +431,29 @@ export const NodesView: React.FC<NodesViewProps> = ({
     }
   };
 
+  const handleCopyYaml = async (targetNodes: ProxyNode[]) => {
+    if (targetNodes.length === 0) return;
+    const blocks = targetNodes
+      .map((n) => n.rawYaml.trim())
+      .filter(Boolean)
+      .map((raw) => {
+        const lines = raw.split(/\r?\n/);
+        return lines
+          .map((line, idx) => (idx === 0 ? `  - ${line}` : `    ${line}`))
+          .join('\n');
+      });
+    if (blocks.length === 0) {
+      onNotify('无可导出的 YAML', true);
+      return;
+    }
+    try {
+      await copyToClipboard(`proxies:\n${blocks.join('\n')}\n`);
+      onNotify(`已复制 ${blocks.length} 个节点 YAML`);
+    } catch {
+      onNotify('复制失败', true);
+    }
+  };
+
   const copyEgressIp = async (ip: string) => {
     try {
       await copyToClipboard(ip);
@@ -1010,6 +1033,13 @@ export const NodesView: React.FC<NodesViewProps> = ({
               className="h-7 px-2.5 cb-btn-secondary text-[12px] font-medium"
             >
               导出 URI
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCopyYaml(selectedNodes)}
+              className="h-7 px-2.5 cb-btn-secondary text-[12px] font-medium"
+            >
+              导出 YAML
             </button>
             <button
               type="button"

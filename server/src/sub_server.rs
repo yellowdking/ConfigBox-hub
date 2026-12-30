@@ -13,6 +13,7 @@ pub struct ResolvedSubscription {
     pub profile_name: String,
     pub yaml_content: String,
     pub subscription_userinfo: String,
+    pub etag: String,
 }
 
 pub trait SubscriptionProvider: Send + Sync + 'static {
@@ -36,7 +37,45 @@ fn with_cors(mut resp: Response) -> Response {
     resp
 }
 
-fn build_yaml_response(sub: ResolvedSubscription) -> Response {
+fn etag_matches(req_headers: &HeaderMap, etag: &str) -> bool {
+    if etag.is_empty() {
+        return false;
+    }
+    let Some(raw) = req_headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+    else {
+        return false;
+    };
+    let quoted = format!("\"{etag}\"");
+    let weak = format!("W/\"{etag}\"");
+    raw.split(',').any(|part| {
+        let p = part.trim();
+        p == "*" || p == quoted || p == weak || p == etag
+    })
+}
+
+fn build_yaml_response(sub: ResolvedSubscription, req_headers: &HeaderMap) -> Response {
+    if etag_matches(req_headers, &sub.etag) {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-cache"),
+        );
+        headers.insert(
+            header::ACCESS_CONTROL_ALLOW_ORIGIN,
+            HeaderValue::from_static("*"),
+        );
+        headers.insert(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        );
+        if let Ok(val) = HeaderValue::from_str(&format!("\"{}\"", sub.etag)) {
+            headers.insert(header::ETAG, val);
+        }
+        return (StatusCode::NOT_MODIFIED, headers).into_response();
+    }
+
     let mut headers = HeaderMap::new();
     headers.insert(
         header::CONTENT_TYPE,
@@ -46,6 +85,11 @@ fn build_yaml_response(sub: ResolvedSubscription) -> Response {
         header::CACHE_CONTROL,
         HeaderValue::from_static("no-store, no-cache, must-revalidate"),
     );
+    if !sub.etag.is_empty() {
+        if let Ok(val) = HeaderValue::from_str(&format!("\"{}\"", sub.etag)) {
+            headers.insert(header::ETAG, val);
+        }
+    }
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_ORIGIN,
         HeaderValue::from_static("*"),
@@ -106,9 +150,10 @@ async fn handle_health() -> Response {
 async fn handle_token_active(
     Path(token): Path<String>,
     State(state): State<ServerAppState>,
+    req_headers: HeaderMap,
 ) -> Response {
     match state.provider.resolve_by_token_and_key(&token, "active") {
-        Some(sub) => build_yaml_response(sub),
+        Some(sub) => build_yaml_response(sub, &req_headers),
         None => with_cors((StatusCode::NOT_FOUND, "Not Found").into_response()),
     }
 }
@@ -116,13 +161,14 @@ async fn handle_token_active(
 async fn handle_token_by_key(
     Path((token, raw_key)): Path<(String, String)>,
     State(state): State<ServerAppState>,
+    req_headers: HeaderMap,
 ) -> Response {
     let decoded_key = percent_encoding::percent_decode_str(&raw_key)
         .decode_utf8_lossy()
         .trim()
         .to_string();
     match state.provider.resolve_by_token_and_key(&token, &decoded_key) {
-        Some(sub) => build_yaml_response(sub),
+        Some(sub) => build_yaml_response(sub, &req_headers),
         None => with_cors((StatusCode::NOT_FOUND, "Not Found").into_response()),
     }
 }
