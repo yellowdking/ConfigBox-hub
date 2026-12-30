@@ -30,7 +30,7 @@ export default {
       colors: {
         ink: 'var(--cb-ink)',
         muted: 'var(--cb-muted)',
-        subtle: 'var(--cb-subtle)',
+        subtle: 'rgb(var(--cb-subtle-rgb) / <alpha-value>)',
         surface: 'var(--cb-surface)',
         surfaceSolid: 'var(--cb-surface-solid)',
         panel: 'var(--cb-panel)',
@@ -38,7 +38,7 @@ export default {
         hover: 'var(--cb-hover)',
         line: 'var(--cb-border)',
         lineStrong: 'var(--cb-border-strong)',
-        accent: 'var(--cb-accent)',
+        accent: 'rgb(var(--cb-accent-rgb) / <alpha-value>)',
         accentHover: 'var(--cb-accent-hover)',
         accentInk: 'var(--cb-accent-ink)',
         accentSoft: 'var(--cb-accent-soft)',

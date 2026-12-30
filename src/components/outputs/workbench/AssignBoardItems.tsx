@@ -345,7 +345,7 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
           isActiveTarget ? 'bg-accentSoft' : 'bg-panel'
         }`}
       >
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+        <div className="flex items-center gap-2 w-full md:w-auto min-w-0 md:flex-1">
           <span
             {...attributes}
             {...listeners}
