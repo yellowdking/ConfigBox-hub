@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   closeEventSource,
   listenEvent as listen,
@@ -31,6 +31,7 @@ import type {
   WorkspaceSnapshot,
 } from './types';
 import { ModalShell } from './components/common/ModalShell';
+import { AmbientCanvas } from './components/common/AmbientCanvas';
 import { AnimatedSwitch } from './components/common/Motion';
 import { OutputsView } from './components/outputs/OutputsView';
 import { NodesView } from './components/nodes/NodesView';
@@ -47,22 +48,22 @@ const IceJadeLogo: React.FC = () => (
   >
     <polygon
       points="14,2 25,8.2 14,14.4 3,8.2"
-      fill="#FEF3C7"
-      stroke="#D97706"
+      fill="#FAF7F2"
+      stroke="#C84B28"
       strokeWidth="1.2"
       strokeLinejoin="round"
     />
     <polygon
       points="3,8.2 14,14.4 14,26 3,19.8"
-      fill="#F59E0B"
-      stroke="#D97706"
+      fill="#C84B28"
+      stroke="#A93C1E"
       strokeWidth="1.2"
       strokeLinejoin="round"
     />
     <polygon
       points="25,8.2 14,14.4 14,26 25,19.8"
-      fill="#18181B"
-      stroke="#27272A"
+      fill="#1C1917"
+      stroke="#292524"
       strokeWidth="1.2"
       strokeLinejoin="round"
     />
@@ -170,7 +171,7 @@ export function App() {
         // ignore
       }
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', next ? '#09090b' : '#f5f5f7');
+      if (meta) meta.setAttribute('content', next ? '#0a0908' : '#f2efe9');
       return next;
     });
   }, []);
@@ -188,6 +189,9 @@ export function App() {
   );
 
   const activeRunRef = useRef<ActiveSpeedtestRun | null>(null);
+  const navRailRef = useRef<HTMLDivElement | null>(null);
+  const navBtnRefs = useRef<Partial<Record<AppModule, HTMLButtonElement | null>>>({});
+  const [navPill, setNavPill] = useState<{ top: number; height: number } | null>(null);
   const [fileDragActive, setFileDragActive] = useState(false);
   const [droppedFile, setDroppedFile] = useState<{
     name: string;
@@ -649,48 +653,66 @@ export function App() {
     };
   }, []);
 
+  // Measure active desktop nav button for smooth gliding spring indicator
+  useLayoutEffect(() => {
+    const updatePill = () => {
+      const btn = navBtnRefs.current[activeTab];
+      if (!btn) return;
+      setNavPill({ top: btn.offsetTop, height: btn.offsetHeight });
+    };
+    updatePill();
+    window.addEventListener('resize', updatePill);
+    return () => window.removeEventListener('resize', updatePill);
+  }, [activeTab, authStatus?.authenticated, loading]);
+
   if (!authStatus) {
     return (
-      <div className="h-[100dvh] w-screen flex items-center justify-center text-muted text-[15px] font-medium">
-        加载中...
-      </div>
+      <>
+        <AmbientCanvas />
+        <div className="h-[100dvh] w-screen flex items-center justify-center text-muted text-[15px] font-medium relative z-10">
+          加载中...
+        </div>
+      </>
     );
   }
 
   if (!authStatus.authenticated || !authStatus.user) {
     return (
       <>
+        <AmbientCanvas />
         <div className="fixed top-4 right-4 z-40">
           <button
             type="button"
             onClick={toggleTheme}
             aria-label="切换深色/浅色模式"
             title="切换深色/浅色模式"
-            className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors shadow-inner shrink-0 ${
-              isDark ? 'bg-zinc-700' : 'bg-slate-300'
+            className={`relative inline-flex h-7 w-12 items-center rounded-full border border-line transition-colors shadow-inner shrink-0 ${
+              isDark ? 'bg-stone-800' : 'bg-stone-300/80'
             }`}
           >
             <span
-              className={`inline-flex h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200 items-center justify-center ${
+              className={`inline-flex h-5 w-5 transform rounded-full bg-[#fffdf9] shadow transition-transform duration-300 ease-out items-center justify-center ${
                 isDark ? 'translate-x-6' : 'translate-x-1'
               }`}
             >
               {isDark ? (
-                <Moon className="w-3 h-3 text-slate-700" />
+                <Moon className="w-3 h-3 text-stone-700" />
               ) : (
-                <Sun className="w-3 h-3 text-amber-500" />
+                <Sun className="w-3 h-3 text-accent" />
               )}
             </span>
           </button>
         </div>
-        <AuthView
-          status={authStatus}
-          onAuthenticated={handleAuthenticated}
-          onRefreshStatus={async () => {
-            await refreshAuthStatus();
-          }}
-          onNotify={notify}
-        />
+        <div className="relative z-10">
+          <AuthView
+            status={authStatus}
+            onAuthenticated={handleAuthenticated}
+            onRefreshStatus={async () => {
+              await refreshAuthStatus();
+            }}
+            onNotify={notify}
+          />
+        </div>
         {toast && (
           <div
             className={`cb-toast-in fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl cb-popover text-[14px] font-semibold ${
@@ -708,9 +730,12 @@ export function App() {
 
   if (loading || !snapshot) {
     return (
-      <div className="h-[100dvh] w-screen flex items-center justify-center text-muted text-[15px] font-medium">
-        加载中...
-      </div>
+      <>
+        <AmbientCanvas />
+        <div className="h-[100dvh] w-screen flex items-center justify-center text-muted text-[15px] font-medium relative z-10">
+          加载中...
+        </div>
+      </>
     );
   }
 
@@ -758,6 +783,7 @@ export function App() {
 
   return (
     <div className="h-[100dvh] w-screen flex flex-col text-ink overflow-hidden relative">
+      <AmbientCanvas />
       {/* TopBar (60px) */}
       <header className="h-[60px] shrink-0 px-4 md:px-6 cb-topbar flex items-center justify-between gap-3 md:gap-4 select-none z-20">
         <div className="flex items-center gap-2.5 md:gap-3 min-w-0 flex-1">
@@ -811,19 +837,19 @@ export function App() {
             onClick={toggleTheme}
             aria-label="切换深色/浅色模式"
             title="切换深色/浅色模式"
-            className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors shadow-inner shrink-0 ${
-              isDark ? 'bg-zinc-700' : 'bg-slate-300'
+            className={`relative inline-flex h-7 w-12 items-center rounded-full border border-line transition-colors shadow-inner shrink-0 ${
+              isDark ? 'bg-stone-800' : 'bg-stone-300/80'
             }`}
           >
             <span
-              className={`inline-flex h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200 items-center justify-center ${
+              className={`inline-flex h-5 w-5 transform rounded-full bg-[#fffdf9] shadow transition-transform duration-300 ease-out items-center justify-center ${
                 isDark ? 'translate-x-6' : 'translate-x-1'
               }`}
             >
               {isDark ? (
-                <Moon className="w-3 h-3 text-slate-700" />
+                <Moon className="w-3 h-3 text-stone-700" />
               ) : (
-                <Sun className="w-3 h-3 text-amber-500" />
+                <Sun className="w-3 h-3 text-accent" />
               )}
             </span>
           </button>
@@ -831,45 +857,62 @@ export function App() {
       </header>
 
       {/* Main Layout Below TopBar */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
-        {/* Desktop Left Navigation Rail (212px) */}
-        <aside className="hidden md:flex w-[212px] shrink-0 cb-sidebar px-3 py-4 flex-col gap-1.5 select-none">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isSelected = activeTab === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setActiveTab(item.key)}
-                className={`w-full h-11 px-3.5 rounded-2xl flex items-center justify-between text-[15px] transition-all ${
-                  isSelected
-                    ? 'cb-nav-active'
-                    : 'text-muted hover:text-ink hover:bg-hover font-medium border border-transparent'
-                }`}
+      <div className="flex-1 min-h-0 flex overflow-hidden relative z-10">
+        {/* Desktop Left Navigation Rail (212px) with Gliding Spring Pill */}
+        <aside className="hidden md:flex w-[212px] shrink-0 cb-sidebar px-3 py-4 flex-col select-none">
+          <div ref={navRailRef} className="relative flex flex-col gap-1.5">
+            {navPill && (
+              <div
+                aria-hidden="true"
+                className="cb-glide-pill pointer-events-none absolute left-0 right-0 rounded-2xl z-0"
+                style={{
+                  transform: `translate3d(0, ${navPill.top}px, 0)`,
+                  height: `${navPill.height}px`,
+                }}
               >
-                <span className="inline-flex items-center gap-2.5">
-                  <Icon
-                    className={`w-[18px] h-[18px] ${
-                      isSelected ? 'text-accent' : 'text-subtle'
-                    }`}
-                  />
-                  <span>{item.label}</span>
-                </span>
-                {typeof item.count === 'number' && (
-                  <span
-                    className={`font-mono text-[12px] font-semibold tabular-nums px-2 py-0.5 rounded-full ${
-                      isSelected
-                        ? 'bg-accentSoft text-accentInk'
-                        : 'bg-soft text-muted'
-                    }`}
-                  >
-                    {item.count}
+                <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-accent" />
+              </div>
+            )}
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isSelected = activeTab === item.key;
+              return (
+                <button
+                  key={item.key}
+                  ref={(el) => {
+                    navBtnRefs.current[item.key] = el;
+                  }}
+                  type="button"
+                  onClick={() => setActiveTab(item.key)}
+                  className={`relative z-10 w-full h-11 px-3.5 rounded-2xl flex items-center justify-between text-[15px] transition-colors duration-200 ${
+                    isSelected
+                      ? 'text-ink font-semibold'
+                      : 'text-muted hover:text-ink hover:bg-hover font-medium'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Icon
+                      className={`w-[18px] h-[18px] transition-colors duration-200 ${
+                        isSelected ? 'text-accent' : 'text-subtle'
+                      }`}
+                    />
+                    <span>{item.label}</span>
                   </span>
-                )}
-              </button>
-            );
-          })}
+                  {typeof item.count === 'number' && (
+                    <span
+                      className={`font-mono text-[12px] font-semibold tabular-nums px-2 py-0.5 rounded-full transition-colors duration-200 ${
+                        isSelected
+                          ? 'bg-accentSoft text-accentInk'
+                          : 'bg-soft text-muted'
+                      }`}
+                    >
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </aside>
 
         {/* Right Scrollable Workspace */}

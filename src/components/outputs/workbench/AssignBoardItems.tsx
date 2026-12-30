@@ -107,7 +107,7 @@ export const DraggablePoolNode: React.FC<DraggablePoolNodeProps> = ({
         <span
           className={`h-8 w-8 rounded-lg border inline-flex items-center justify-center shrink-0 transition-colors ${
             inTargetGroup
-              ? 'bg-accent border-accent text-white dark:text-zinc-950'
+              ? 'bg-accent border-accent text-white'
               : 'bg-panel border-line text-muted group-hover:border-accent group-hover:text-accent'
           }`}
         >
@@ -152,7 +152,7 @@ export function DraggableRefChip({
         isDragging ? 'opacity-45' : ''
       } ${
         activeInTarget
-          ? 'bg-accent border-accent text-white dark:text-zinc-950'
+          ? 'bg-accent border-accent text-white'
           : isGroup
             ? 'cb-badge-jade hover:border-accent'
             : 'cb-badge-ice hover:border-sky-400/60'

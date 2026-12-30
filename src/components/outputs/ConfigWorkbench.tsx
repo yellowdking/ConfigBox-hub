@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -167,6 +167,8 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
   const isCreate = !initial;
   const [step, setStep] = useState<0 | 1 | 2 | 3>(initialStep);
   const [stepMode, setStepMode] = useState<MotionMode>('fade');
+  const stepBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [stepPill, setStepPill] = useState<{ left: number; width: number } | null>(null);
   const goToStep = (next: 0 | 1 | 2 | 3) => {
     setStep((cur) => {
       if (next !== cur) {
@@ -690,6 +692,17 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
     onNotify(`已下载 ${stem}.yaml`);
   };
 
+  useLayoutEffect(() => {
+    const updateStepPill = () => {
+      const btn = stepBtnRefs.current[step];
+      if (!btn) return;
+      setStepPill({ left: btn.offsetLeft, width: btn.offsetWidth });
+    };
+    updateStepPill();
+    window.addEventListener('resize', updateStepPill);
+    return () => window.removeEventListener('resize', updateStepPill);
+  }, [step, selectedGroups.length, eligibleNodes.length]);
+
   return (
     <div className="cb-card cb-card-glow flex flex-col overflow-hidden min-h-[calc(100dvh-148px)] md:h-[calc(100dvh-100px)]">
       {/* Top Bar */}
@@ -714,7 +727,17 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
             />
           </div>
 
-          <div className="hidden xl:inline-flex cb-pill-group shrink-0">
+          <div className="hidden xl:inline-flex relative cb-pill-group shrink-0">
+            {stepPill && (
+              <span
+                aria-hidden="true"
+                className="cb-glide-pill pointer-events-none absolute top-1 bottom-1 left-0 rounded-full z-0"
+                style={{
+                  transform: `translate3d(${stepPill.left}px, 0, 0)`,
+                  width: `${stepPill.width}px`,
+                }}
+              />
+            )}
             {(
               [
                 { idx: 0 as const, label: `1. 选策略组 (${selectedGroups.length})` },
@@ -727,10 +750,15 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
               return (
                 <button
                   key={item.idx}
+                  ref={(el) => {
+                    stepBtnRefs.current[item.idx] = el;
+                  }}
                   type="button"
                   onClick={() => goToStep(item.idx)}
-                  className={`cb-pill-tab px-3.5 py-1.5 text-[13.5px] whitespace-nowrap ${
-                    active ? 'cb-pill-tab-active' : ''
+                  className={`relative z-10 rounded-full px-3.5 py-1.5 text-[13.5px] whitespace-nowrap transition-colors duration-200 ${
+                    active
+                      ? 'text-ink font-semibold'
+                      : 'text-muted hover:text-ink font-medium'
                   }`}
                 >
                   {item.label}
@@ -746,7 +774,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
             className="h-9 px-4 cb-btn-primary text-[13.5px] font-semibold inline-flex items-center gap-1.5 shrink-0"
           >
             {isDirty && (
-              <span className="w-2 h-2 rounded-full bg-amber-300 shrink-0" />
+              <span className="w-2 h-2 rounded-full bg-accent shrink-0" />
             )}
             <Save className="w-4 h-4" />
             <span>{saving ? '保存中...' : '保存'}</span>
@@ -768,7 +796,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
               <button
                 key={item.idx}
                 type="button"
-                onClick={() => setStep(item.idx)}
+                onClick={() => goToStep(item.idx)}
                 className={`cb-pill-tab h-8 px-1 text-[12.5px] inline-flex items-center justify-center gap-1 min-w-0 ${
                   active ? 'cb-pill-tab-active' : ''
                 }`}

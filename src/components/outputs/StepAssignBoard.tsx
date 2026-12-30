@@ -605,7 +605,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
                       onClick={() => setTargetGroupId(g.id)}
                       className={`h-8 px-2.5 rounded-lg border text-[12.5px] font-medium shrink-0 transition-colors ${
                         active
-                          ? 'bg-accent border-accent text-white dark:text-zinc-950'
+                          ? 'bg-accent border-accent text-white'
                           : 'bg-surface border-line text-ink hover:border-accent'
                       }`}
                     >
@@ -618,7 +618,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
                   onClick={() => setTargetGroupId('__ALL__')}
                   className={`h-8 px-2.5 rounded-lg border text-[12.5px] font-medium shrink-0 transition-colors ${
                     targetIsAll
-                      ? 'bg-accent border-accent text-white dark:text-zinc-950'
+                      ? 'bg-accent border-accent text-white'
                       : 'bg-surface border-line text-muted hover:border-accent'
                   }`}
                 >

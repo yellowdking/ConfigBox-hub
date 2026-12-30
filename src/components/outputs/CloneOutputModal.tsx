@@ -98,7 +98,7 @@ export const CloneOutputModal: React.FC<CloneOutputModalProps> = ({
             type="checkbox"
             checked={clearNodes}
             onChange={(e) => setClearNodes(e.target.checked)}
-            className="w-[18px] h-[18px] accent-[#f59e0b]"
+            className="w-[18px] h-[18px] accent-accent"
           />
           <span>清空节点后重新选择</span>
         </label>

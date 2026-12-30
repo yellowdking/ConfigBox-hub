@@ -1264,7 +1264,7 @@ export const NodesView: React.FC<NodesViewProps> = ({
                 type="checkbox"
                 checked={deleteSubRemoveNodes}
                 onChange={(e) => setDeleteSubRemoveNodes(e.target.checked)}
-                className="accent-[#f59e0b]"
+                className="w-4 h-4"
               />
             </label>
           </div>

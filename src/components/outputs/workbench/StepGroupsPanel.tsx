@@ -330,7 +330,7 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
                 <span
                   className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${
                     picked
-                      ? 'bg-accent border-accent text-white dark:text-zinc-950'
+                      ? 'bg-accent border-accent text-white'
                       : 'bg-surface border-lineStrong'
                   }`}
                 >

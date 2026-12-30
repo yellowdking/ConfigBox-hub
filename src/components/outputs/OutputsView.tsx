@@ -21,7 +21,7 @@ import type {
 } from '../../types';
 import { getSubscriptionOrigin } from '../../platform';
 import { copyToClipboard } from '../../utils/clipboard';
-import { AnimatedSwitch } from '../common/Motion';
+import { AnimatedSwitch, SpotlightCard } from '../common/Motion';
 import { CloneOutputModal } from './CloneOutputModal';
 import { ConfigWorkbench } from './ConfigWorkbench';
 import {
@@ -316,39 +316,46 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
         </div>
       </div>
 
-      {/* Liquid Glass Config Cards */}
+      {/* Architectural Liquid Glass Config Cards */}
       <div className="space-y-4">
-        {snapshot.outputs.map((out) => {
+        {snapshot.outputs.map((out, idx) => {
           const isActive = out.id === snapshot.activeOutputId;
           const isRenaming = renamingId === out.id;
           const subUrl = buildOutputUrl(out);
           const groupNames = getEffectiveGroupNames(out);
           const isConfirmDelete = confirmDeleteId === out.id;
+          const editorialIndex = String(idx + 1).padStart(2, '0');
 
           return (
-            <div
+            <SpotlightCard
               key={out.id}
+              staggerIndex={idx}
               className={`cb-card p-5 space-y-4 transition-all ${
                 isActive
-                  ? 'cb-card-glow ring-1 ring-accent/35'
-                  : ''
+                  ? 'cb-card-glow ring-1 ring-accent/30'
+                  : 'hover:border-lineStrong'
               }`}
             >
               {/* Card Header */}
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!isActive) void onSelectOutput(out.id);
-                    }}
-                    title={isActive ? '当前激活配置' : '设为当前配置'}
-                    className={`w-3.5 h-3.5 rounded-full shrink-0 transition-all ${
-                      isActive
-                        ? 'bg-accent ring-4 ring-accentSoft shadow-[0_0_10px_rgba(245,158,11,0.45)]'
-                        : 'bg-lineStrong hover:bg-accent/70 cursor-pointer'
-                    }`}
-                  />
+                <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span className="font-mono text-[12px] font-semibold tracking-[0.08em] text-subtle/85 select-none">
+                      {editorialIndex}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!isActive) void onSelectOutput(out.id);
+                      }}
+                      title={isActive ? '当前激活配置' : '设为当前配置'}
+                      className={`w-3 h-3 rounded-full shrink-0 transition-all ${
+                        isActive
+                          ? 'bg-accent ring-4 ring-accentSoft shadow-[0_0_10px_rgba(200,75,40,0.45)]'
+                          : 'bg-lineStrong hover:bg-accent/70 cursor-pointer'
+                      }`}
+                    />
+                  </div>
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 min-w-0 flex-wrap">
@@ -396,7 +403,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
                           title="点击修改配置名称"
                           className="group/name inline-flex items-center gap-1.5 min-w-0 max-w-full rounded-lg px-1 -mx-1 py-0.5 hover:bg-hover transition-colors text-left"
                         >
-                          <span className="text-[17.5px] font-bold text-ink truncate">
+                          <span className="text-[18.5px] font-bold tracking-[-0.02em] text-ink truncate">
                             {out.name}
                           </span>
                           <Pencil className="w-3.5 h-3.5 text-subtle opacity-0 group-hover/name:opacity-100 shrink-0 transition-opacity" />
@@ -583,7 +590,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
                   </>
                 )}
               </div>
-            </div>
+            </SpotlightCard>
           );
         })}
       </div>

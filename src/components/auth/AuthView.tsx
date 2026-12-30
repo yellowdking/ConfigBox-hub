@@ -7,9 +7,9 @@ import type { AuthStatus } from '../../types';
 
 const LogoMark: React.FC = () => (
   <svg viewBox="0 0 28 28" className="w-8 h-8 shrink-0" aria-hidden="true">
-    <polygon points="14,2 25,8.2 14,14.4 3,8.2" fill="#FEF3C7" stroke="#D97706" strokeWidth="1.2" strokeLinejoin="round" />
-    <polygon points="3,8.2 14,14.4 14,26 3,19.8" fill="#F59E0B" stroke="#D97706" strokeWidth="1.2" strokeLinejoin="round" />
-    <polygon points="25,8.2 14,14.4 14,26 25,19.8" fill="#18181B" stroke="#27272A" strokeWidth="1.2" strokeLinejoin="round" />
+    <polygon points="14,2 25,8.2 14,14.4 3,8.2" fill="#FAF7F2" stroke="#C84B28" strokeWidth="1.2" strokeLinejoin="round" />
+    <polygon points="3,8.2 14,14.4 14,26 3,19.8" fill="#C84B28" stroke="#A93C1E" strokeWidth="1.2" strokeLinejoin="round" />
+    <polygon points="25,8.2 14,14.4 14,26 25,19.8" fill="#1C1917" stroke="#292524" strokeWidth="1.2" strokeLinejoin="round" />
   </svg>
 );
 
@@ -206,7 +206,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               type="checkbox"
               checked={savedConfirmed}
               onChange={(e) => setSavedConfirmed(e.target.checked)}
-              className="w-[18px] h-[18px] accent-[#f59e0b]"
+              className="w-[18px] h-[18px]"
             />
             <span>已保存恢复密钥</span>
           </label>

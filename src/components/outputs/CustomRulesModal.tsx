@@ -292,7 +292,7 @@ const SortableCustomRuleRow: React.FC<SortableCustomRuleRowProps> = ({
               type="checkbox"
               checked={editNoResolve}
               onChange={(e) => setEditNoResolve(e.target.checked)}
-              className="w-4 h-4 accent-[#f59e0b]"
+              className="w-4 h-4 accent-accent"
             />
             <span>no-resolve</span>
           </label>
@@ -342,7 +342,7 @@ const SortableCustomRuleRow: React.FC<SortableCustomRuleRowProps> = ({
           type="checkbox"
           checked={rule.enabled}
           onChange={onToggleEnabled}
-          className="w-[18px] h-[18px] sm:w-4 sm:h-4 accent-[#f59e0b] shrink-0"
+          className="w-[18px] h-[18px] sm:w-4 sm:h-4 accent-accent shrink-0"
         />
 
         <span className="px-2 py-0.5 rounded-md bg-soft text-[11.5px] font-mono text-muted shrink-0">
@@ -621,7 +621,7 @@ export const CustomRulesModal: React.FC<CustomRulesModalProps> = ({
                     type="checkbox"
                     checked={noResolve}
                     onChange={(e) => setNoResolve(e.target.checked)}
-                    className="w-4 h-4 accent-[#f59e0b]"
+                    className="w-4 h-4 accent-accent"
                   />
                   <span>no-resolve</span>
                 </label>

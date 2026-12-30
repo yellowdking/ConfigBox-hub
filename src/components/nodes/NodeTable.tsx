@@ -113,8 +113,8 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
       style={style}
       className={`group rounded-2xl border backdrop-blur-md transition-all ${
         isSelected
-          ? 'bg-accentSoft border-accent shadow-[0_4px_16px_rgba(245,158,11,0.14)]'
-          : 'bg-surface border-line hover:border-lineStrong shadow-[0_4px_16px_rgba(0,0,0,0.035)] dark:shadow-[0_6px_18px_rgba(0,0,0,0.28)]'
+          ? 'bg-accentSoft border-accent shadow-[0_4px_16px_rgba(200,75,40,0.14)]'
+          : 'bg-surface border-line hover:border-lineStrong shadow-[0_4px_16px_rgba(20,16,12,0.035)] dark:shadow-[0_6px_18px_rgba(0,0,0,0.3)]'
       }`}
     >
       {/* Mobile Node Card */}
@@ -126,7 +126,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
             aria-label="选择节点"
             className={`mt-0.5 w-5 h-5 rounded-md flex items-center justify-center border shrink-0 transition-colors ${
               isSelected
-                ? 'bg-accent border-accent text-white dark:text-zinc-950'
+                ? 'bg-accent border-accent text-white'
                 : 'bg-surface border-lineStrong'
             }`}
           >
@@ -306,7 +306,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
           aria-label="选择节点"
           className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 transition-colors ${
             isSelected
-              ? 'bg-accent border-accent text-white dark:text-zinc-950'
+              ? 'bg-accent border-accent text-white'
               : 'bg-surface border-lineStrong hover:border-accent'
           }`}
         >
@@ -315,7 +315,7 @@ const SortableNodeRow: React.FC<SortableNodeRowProps> = ({
 
         {/* Protocol Badge */}
         <span
-          className={`w-[76px] text-center px-2 py-1 rounded-lg font-mono text-[12px] font-semibold uppercase truncate shrink-0 ${protocolBadgeClass(
+          className={`min-w-[90px] text-center px-2.5 py-1 rounded-lg font-mono text-[12px] font-semibold uppercase shrink-0 ${protocolBadgeClass(
             node.type,
           )}`}
         >
