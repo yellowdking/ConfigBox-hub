@@ -32,8 +32,16 @@ struct PendingReg {
     expires_at: i64,
 }
 
+enum PendingAuthKind {
+    Discoverable(DiscoverableAuthentication),
+    Targeted {
+        user_id: String,
+        state: PasskeyAuthentication,
+    },
+}
+
 struct PendingAuth {
-    state: DiscoverableAuthentication,
+    kind: PendingAuthKind,
     expires_at: i64,
 }
 
@@ -291,15 +299,74 @@ async fn handle_register_finish(
     }))
 }
 
-async fn handle_login_start(State(state): State<PasskeyAppState>, headers: HeaderMap) -> Response {
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct LoginStartArgs {
+    #[serde(default)]
+    username: Option<String>,
+}
+
+async fn handle_login_start(
+    State(state): State<PasskeyAppState>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Response {
+    let args: LoginStartArgs = if body.is_empty() {
+        LoginStartArgs::default()
+    } else {
+        serde_json::from_slice(&body).unwrap_or_default()
+    };
     let webauthn = match resolve_webauthn(&headers) {
         Ok(w) => w,
         Err(e) => return json_err(StatusCode::BAD_REQUEST, e),
     };
-    let (rcr, auth_state) = match webauthn.start_discoverable_authentication() {
-        Ok(res) => res,
-        Err(e) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, format!("发起 Passkey 登录失败: {e}")),
+
+    let mut targeted_res = None;
+    if let Some(uname) = args.username.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Ok(Some(user)) = state.hub.db.find_user_by_username(uname) {
+            if !user.is_disabled {
+                let records = state
+                    .hub
+                    .db
+                    .list_passkeys_for_user(&user.id)
+                    .unwrap_or_default();
+                let creds: Vec<Passkey> = records
+                    .iter()
+                    .filter_map(|r| serde_json::from_str::<Passkey>(&r.cred_json).ok())
+                    .collect();
+                if !creds.is_empty() {
+                    if let Ok((rcr, auth_state)) = webauthn.start_passkey_authentication(&creds) {
+                        let use_prf = records.iter().any(|r| r.prf_wrapped_dek.is_some());
+                        targeted_res = Some((
+                            rcr,
+                            PendingAuthKind::Targeted {
+                                user_id: user.id,
+                                state: auth_state,
+                            },
+                            use_prf,
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    let (rcr, kind, use_prf) = if let Some(t) = targeted_res {
+        t
+    } else {
+        let (rcr, auth_state) = match webauthn.start_discoverable_authentication() {
+            Ok(res) => res,
+            Err(e) => {
+                return json_err(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("发起 Passkey 登录失败: {e}"),
+                )
+            }
+        };
+        let use_prf = state.hub.db.has_any_prf_passkey().unwrap_or(false);
+        (rcr, PendingAuthKind::Discoverable(auth_state), use_prf)
     };
+
     let flow_id = format!("pa_{}", new_short_id());
     {
         let mut map = state.pending.auths.lock().expect("auths poisoned");
@@ -308,7 +375,7 @@ async fn handle_login_start(State(state): State<PasskeyAppState>, headers: Heade
         map.insert(
             flow_id.clone(),
             PendingAuth {
-                state: auth_state,
+                kind,
                 expires_at: now + CHALLENGE_TTL_MS,
             },
         );
@@ -317,6 +384,7 @@ async fn handle_login_start(State(state): State<PasskeyAppState>, headers: Heade
         "flowId": flow_id,
         "options": rcr,
         "prfSalt": prf_salt_b64(),
+        "usePrf": use_prf,
     }))
 }
 
@@ -349,32 +417,70 @@ async fn handle_login_finish(
         return json_err(StatusCode::BAD_REQUEST, "Passkey 请求已过期");
     }
 
-    let (_user_uuid, cred_id) = match webauthn.identify_discoverable_authentication(&args.credential) {
-        Ok(v) => v,
-        Err(_) => return json_err(StatusCode::UNAUTHORIZED, "Passkey 识别失败"),
-    };
-    let Some(mut record) = state.hub.db.find_passkey_by_cred_id(cred_id).ok().flatten() else {
-        return json_err(StatusCode::UNAUTHORIZED, "未找到对应的 Passkey");
-    };
-    let Some(user) = state.hub.db.find_user_by_id(&record.user_id).ok().flatten() else {
-        return json_err(StatusCode::UNAUTHORIZED, "账号不存在");
-    };
-    if user.is_disabled {
-        return json_err(StatusCode::FORBIDDEN, "账号已停用");
-    }
-    let mut passkey: Passkey = match serde_json::from_str(&record.cred_json) {
-        Ok(p) => p,
-        Err(_) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, "Passkey 数据异常"),
-    };
-
-    let disc_cred = DiscoverableKey::from(passkey.clone());
-    let auth_result = match webauthn.finish_discoverable_authentication(
-        &args.credential,
-        pending.state,
-        &[disc_cred],
-    ) {
-        Ok(res) => res,
-        Err(_) => return json_err(StatusCode::UNAUTHORIZED, "Passkey 验证失败"),
+    let (mut record, user, mut passkey, auth_result) = match pending.kind {
+        PendingAuthKind::Discoverable(disc_state) => {
+            let (_user_uuid, cred_id) =
+                match webauthn.identify_discoverable_authentication(&args.credential) {
+                    Ok(v) => v,
+                    Err(_) => return json_err(StatusCode::UNAUTHORIZED, "Passkey 识别失败"),
+                };
+            let Some(record) = state.hub.db.find_passkey_by_cred_id(cred_id).ok().flatten() else {
+                return json_err(StatusCode::UNAUTHORIZED, "未找到对应的 Passkey");
+            };
+            let Some(user) = state.hub.db.find_user_by_id(&record.user_id).ok().flatten() else {
+                return json_err(StatusCode::UNAUTHORIZED, "账号不存在");
+            };
+            if user.is_disabled {
+                return json_err(StatusCode::FORBIDDEN, "账号已停用");
+            }
+            let passkey: Passkey = match serde_json::from_str(&record.cred_json) {
+                Ok(p) => p,
+                Err(_) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, "Passkey 数据异常"),
+            };
+            let disc_cred = DiscoverableKey::from(passkey.clone());
+            let auth_result = match webauthn.finish_discoverable_authentication(
+                &args.credential,
+                disc_state,
+                &[disc_cred],
+            ) {
+                Ok(res) => res,
+                Err(_) => return json_err(StatusCode::UNAUTHORIZED, "Passkey 验证失败"),
+            };
+            (record, user, passkey, auth_result)
+        }
+        PendingAuthKind::Targeted {
+            user_id,
+            state: auth_state,
+        } => {
+            let auth_result =
+                match webauthn.finish_passkey_authentication(&args.credential, &auth_state) {
+                    Ok(res) => res,
+                    Err(_) => return json_err(StatusCode::UNAUTHORIZED, "Passkey 验证失败"),
+                };
+            let Some(record) = state
+                .hub
+                .db
+                .find_passkey_by_cred_id(auth_result.cred_id())
+                .ok()
+                .flatten()
+            else {
+                return json_err(StatusCode::UNAUTHORIZED, "未找到对应的 Passkey");
+            };
+            if record.user_id != user_id {
+                return json_err(StatusCode::UNAUTHORIZED, "Passkey 账号不匹配");
+            }
+            let Some(user) = state.hub.db.find_user_by_id(&user_id).ok().flatten() else {
+                return json_err(StatusCode::UNAUTHORIZED, "账号不存在");
+            };
+            if user.is_disabled {
+                return json_err(StatusCode::FORBIDDEN, "账号已停用");
+            }
+            let passkey: Passkey = match serde_json::from_str(&record.cred_json) {
+                Ok(p) => p,
+                Err(_) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, "Passkey 数据异常"),
+            };
+            (record, user, passkey, auth_result)
+        }
     };
     let _ = passkey.update_credential(&auth_result);
     record.cred_json = serde_json::to_string(&passkey).unwrap_or(record.cred_json);

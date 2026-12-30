@@ -969,20 +969,47 @@ impl TenantHub {
         raw_yaml: String,
         also_import_nodes: bool,
         node_tag: Option<String>,
+        also_create_output: bool,
     ) -> Result<WorkspaceSnapshot, String> {
-        let clean_name = if name.trim().is_empty() { "导入模板" } else { name.trim() };
+        let clean_name = if name.trim().is_empty() { "导入配置" } else { name.trim() };
         let (tpl, nodes) = engine::parse_yaml_as_template(clean_name, &raw_yaml)?;
         self.with_vault_mut(ctx, |vault| {
-            if also_import_nodes && !nodes.is_empty() {
-                let tag = node_tag
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or(clean_name)
-                    .to_string();
-                engine::add_nodes_to_workspace(&mut vault.workspace, nodes, &[tag]);
+            let tag = node_tag
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(clean_name)
+                .to_string();
+            let imported_nodes = also_import_nodes && !nodes.is_empty();
+            if imported_nodes {
+                engine::add_nodes_to_workspace(&mut vault.workspace, nodes, &[tag.clone()]);
             }
+            let tpl_id = tpl.id.clone();
             vault.workspace.templates.push(tpl);
+            if also_create_output {
+                let now = now_millis();
+                let out = OutputSubscription {
+                    id: new_short_id(),
+                    name: clean_name.to_string(),
+                    alias: String::new(),
+                    template_id: tpl_id,
+                    node_selection_mode: if imported_nodes {
+                        NodeSelectionMode::Tags
+                    } else {
+                        NodeSelectionMode::All
+                    },
+                    selected_tags: if imported_nodes { vec![tag] } else { Vec::new() },
+                    selected_node_ids: Vec::new(),
+                    group_mode: GroupOrchestrationMode::Auto,
+                    custom_groups: Vec::new(),
+                    override_base_yaml: String::new(),
+                    extra_rules: Vec::new(),
+                    created_at: now,
+                    updated_at: now,
+                };
+                vault.active_output_id = out.id.clone();
+                vault.workspace.outputs.push(out);
+            }
             Ok(())
         })?;
         self.build_snapshot(ctx)

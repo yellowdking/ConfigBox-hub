@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Check, Copy, KeyRound, Loader2 } from 'lucide-react';
 import { authApi } from '../../authApi';
 import { formatError } from '../../api';
@@ -38,6 +38,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [confirmClear, setConfirmClear] = useState(false);
   const [showClearMode, setShowClearMode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [passkeySubmitting, setPasskeySubmitting] = useState(false);
+  const passkeyAbortRef = useRef<AbortController | null>(null);
   const [error, setError] = useState('');
 
   const [pendingRecoveryKey, setPendingRecoveryKey] = useState<string | null>(null);
@@ -82,11 +84,17 @@ export const AuthView: React.FC<AuthViewProps> = ({
   };
 
   const handlePasskeyLogin = async () => {
+    if (passkeySubmitting) {
+      passkeyAbortRef.current?.abort();
+      return;
+    }
     if (submitting) return;
     setError('');
-    setSubmitting(true);
+    const controller = new AbortController();
+    passkeyAbortRef.current = controller;
+    setPasskeySubmitting(true);
     try {
-      const res = await authApi.loginWithPasskey();
+      const res = await authApi.loginWithPasskey(username.trim() || undefined, controller.signal);
       if (res.state === 'unlocked') {
         await onAuthenticated();
       } else {
@@ -95,7 +103,10 @@ export const AuthView: React.FC<AuthViewProps> = ({
     } catch (err) {
       setError(formatError(err));
     } finally {
-      setSubmitting(false);
+      if (passkeyAbortRef.current === controller) {
+        passkeyAbortRef.current = null;
+      }
+      setPasskeySubmitting(false);
     }
   };
 
@@ -393,8 +404,17 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 onClick={() => void handlePasskeyLogin()}
                 className="w-full h-9 cb-btn-secondary text-[13px] font-medium inline-flex items-center justify-center gap-1.5"
               >
-                <KeyRound className="w-4 h-4 text-[#0F766E]" />
-                <span>Passkey 登录</span>
+                {passkeySubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-[#0F766E]" />
+                    <span>验证中（点击取消）</span>
+                  </>
+                ) : (
+                  <>
+                    <KeyRound className="w-4 h-4 text-[#0F766E]" />
+                    <span>Passkey 登录</span>
+                  </>
+                )}
               </button>
             )}
           </>

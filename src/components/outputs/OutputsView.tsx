@@ -52,6 +52,7 @@ export interface OutputsViewProps {
     rawYaml: string,
     alsoImportNodes: boolean,
     nodeTag?: string,
+    alsoCreateOutput?: boolean,
   ) => Promise<boolean>;
   onOpenClashImport: (subUrl: string) => Promise<void>;
   onNotify: (msg: string, isError?: boolean) => void;

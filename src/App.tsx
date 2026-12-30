@@ -882,6 +882,7 @@ export function App() {
                   rawYaml,
                   alsoImportNodes,
                   nodeTag,
+                  alsoCreateOutput = true,
                 ) =>
                   runSnapshotAction(
                     () =>
@@ -890,6 +891,7 @@ export function App() {
                         rawYaml,
                         alsoImportNodes,
                         nodeTag,
+                        alsoCreateOutput,
                       ),
                     `已导入 ${name}`,
                   )

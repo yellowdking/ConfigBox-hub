@@ -191,6 +191,8 @@ struct ImportTemplateYamlArgs {
     also_import_nodes: bool,
     #[serde(default)]
     node_tag: Option<String>,
+    #[serde(default)]
+    also_create_output: bool,
 }
 
 #[derive(Deserialize)]
@@ -379,6 +381,7 @@ pub async fn dispatch_rpc(
                 a.raw_yaml,
                 a.also_import_nodes,
                 a.node_tag,
+                a.also_create_output,
             ))
         }
         "save_template" => {

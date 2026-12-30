@@ -63,6 +63,25 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   ) as ArrayBuffer;
 }
 
+function extractPrfFirstB64(cred: PublicKeyCredential): string | null {
+  try {
+    const ext = cred.getClientExtensionResults() as {
+      prf?: { results?: { first?: ArrayBuffer | ArrayBufferView | number[] } };
+    } | null;
+    const first = ext?.prf?.results?.first;
+    if (!first) return null;
+    if (first instanceof ArrayBuffer || ArrayBuffer.isView(first)) {
+      return bytesToB64Url(first);
+    }
+    if (Array.isArray(first) && first.length >= 16) {
+      return bytesToB64Url(new Uint8Array(first));
+    }
+  } catch {
+    // Ignore extension extraction errors from third-party password managers
+  }
+  return null;
+}
+
 export const authApi = {
   status(): Promise<AuthStatus> {
     return reqJson<AuthStatus>('/api/auth/status', 'GET', undefined, true);
@@ -170,22 +189,27 @@ export const authApi = {
 
     const pk = start.options.publicKey;
     const creationOptions: PublicKeyCredentialCreationOptions = {
-      ...(pk as unknown as PublicKeyCredentialCreationOptions),
+      rp: pk.rp as PublicKeyCredentialRpEntity,
+      pubKeyCredParams: pk.pubKeyCredParams as PublicKeyCredentialParameters[],
+      authenticatorSelection: pk.authenticatorSelection as AuthenticatorSelectionCriteria | undefined,
+      attestation: pk.attestation as AttestationConveyancePreference | undefined,
+      timeout: 60000,
       challenge: toArrayBuffer(b64UrlToBytes(String(pk.challenge))),
       user: {
         ...((pk.user as Record<string, unknown>) as unknown as PublicKeyCredentialUserEntity),
         id: toArrayBuffer(b64UrlToBytes(String((pk.user as Record<string, unknown>).id))),
       },
-      excludeCredentials: Array.isArray(pk.excludeCredentials)
-        ? (pk.excludeCredentials as Array<{ id: string; type: PublicKeyCredentialType }>).map(
-            (c) => ({
-              ...c,
+      ...(Array.isArray(pk.excludeCredentials) && pk.excludeCredentials.length > 0
+        ? {
+            excludeCredentials: (
+              pk.excludeCredentials as Array<{ id: string; type: PublicKeyCredentialType }>
+            ).map((c) => ({
+              type: c.type,
               id: toArrayBuffer(b64UrlToBytes(c.id)),
-            }),
-          )
-        : undefined,
+            })),
+          }
+        : {}),
       extensions: {
-        ...(pk.extensions as AuthenticationExtensionsClientInputs | undefined),
         prf: {
           eval: {
             first: toArrayBuffer(b64UrlToBytes(start.prfSalt)),
@@ -202,10 +226,7 @@ export const authApi = {
     }
 
     const resp = cred.response as AuthenticatorAttestationResponse;
-    const ext = cred.getClientExtensionResults() as {
-      prf?: { results?: { first?: ArrayBuffer | ArrayBufferView } };
-    };
-    const prfFirst = ext?.prf?.results?.first;
+    const prfOutput = extractPrfFirstB64(cred);
 
     const payload = {
       id: cred.id,
@@ -222,47 +243,95 @@ export const authApi = {
     return reqJson('/api/passkey/register/finish', 'POST', {
       flowId: start.flowId,
       credential: payload,
-      prfOutput: prfFirst ? bytesToB64Url(prfFirst) : null,
+      prfOutput,
     });
   },
 
-  async loginWithPasskey(): Promise<{
+  async loginWithPasskey(
+    username?: string,
+    externalSignal?: AbortSignal,
+  ): Promise<{
     state: string;
     unlockReason?: string;
     user: AuthUser;
   }> {
+    const cleanUsername = username?.trim() || undefined;
     const start = await reqJson<{
       flowId: string;
       options: { publicKey: Record<string, unknown> };
       prfSalt: string;
-    }>('/api/passkey/login/start', 'POST', {}, true);
+      usePrf?: boolean;
+    }>(
+      '/api/passkey/login/start',
+      'POST',
+      cleanUsername ? { username: cleanUsername } : {},
+      true,
+    );
 
     const pk = start.options.publicKey;
+    const rawAllow = Array.isArray(pk.allowCredentials)
+      ? (pk.allowCredentials as Array<{
+          id: string;
+          type: PublicKeyCredentialType;
+          transports?: AuthenticatorTransport[];
+        }>)
+      : [];
+
     const reqOptions: PublicKeyCredentialRequestOptions = {
-      ...(pk as unknown as PublicKeyCredentialRequestOptions),
       challenge: toArrayBuffer(b64UrlToBytes(String(pk.challenge))),
-      extensions: {
-        ...(pk.extensions as AuthenticationExtensionsClientInputs | undefined),
-        prf: {
-          eval: {
-            first: toArrayBuffer(b64UrlToBytes(start.prfSalt)),
-          },
-        },
-      } as AuthenticationExtensionsClientInputs,
+      rpId: typeof pk.rpId === 'string' ? pk.rpId : undefined,
+      timeout: 60000,
+      userVerification:
+        (pk.userVerification as UserVerificationRequirement | undefined) ?? 'preferred',
+      ...(rawAllow.length > 0
+        ? {
+            allowCredentials: rawAllow.map((c) => ({
+              type: c.type,
+              id: toArrayBuffer(b64UrlToBytes(c.id)),
+              ...(c.transports ? { transports: c.transports } : {}),
+            })),
+          }
+        : {}),
+      ...(start.usePrf
+        ? {
+            extensions: {
+              prf: {
+                eval: {
+                  first: toArrayBuffer(b64UrlToBytes(start.prfSalt)),
+                },
+              },
+            } as AuthenticationExtensionsClientInputs,
+          }
+        : {}),
     };
 
-    const cred = (await navigator.credentials.get({
-      publicKey: reqOptions,
-    })) as PublicKeyCredential | null;
+    const controller = new AbortController();
+    const onExternalAbort = () => controller.abort();
+    externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+    const timer = window.setTimeout(() => controller.abort(), 65000);
+
+    let cred: PublicKeyCredential | null = null;
+    try {
+      cred = (await navigator.credentials.get({
+        publicKey: reqOptions,
+        signal: controller.signal,
+      })) as PublicKeyCredential | null;
+    } catch (err) {
+      if (controller.signal.aborted) {
+        throw new Error(externalSignal?.aborted ? '已取消 Passkey 登录' : 'Passkey 响应超时，请重试');
+      }
+      throw err;
+    } finally {
+      window.clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+    }
+
     if (!cred) {
       throw new Error('已取消 Passkey 登录');
     }
 
     const resp = cred.response as AuthenticatorAssertionResponse;
-    const ext = cred.getClientExtensionResults() as {
-      prf?: { results?: { first?: ArrayBuffer | ArrayBufferView } };
-    };
-    const prfFirst = ext?.prf?.results?.first;
+    const prfOutput = start.usePrf ? extractPrfFirstB64(cred) : null;
 
     const payload = {
       id: cred.id,
@@ -283,7 +352,7 @@ export const authApi = {
       {
         flowId: start.flowId,
         credential: payload,
-        prfOutput: prfFirst ? bytesToB64Url(prfFirst) : null,
+        prfOutput,
       },
       true,
     );

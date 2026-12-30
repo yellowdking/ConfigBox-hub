@@ -214,12 +214,14 @@ export const api = {
     rawYaml: string,
     alsoImportNodes: boolean,
     nodeTag?: string,
+    alsoCreateOutput = true,
   ): Promise<WorkspaceSnapshot> {
     return invoke<WorkspaceSnapshot>('import_template_yaml', {
       name,
       rawYaml,
       alsoImportNodes,
       nodeTag: nodeTag ?? null,
+      alsoCreateOutput,
     });
   },
 

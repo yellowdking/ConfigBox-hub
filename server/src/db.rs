@@ -670,6 +670,18 @@ impl DbStore {
         Ok(())
     }
 
+    pub fn has_any_prf_passkey(&self) -> Result<bool, String> {
+        let conn = self.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
+        let exists: i64 = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM passkeys WHERE prf_wrapped_dek IS NOT NULL)",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| format!("查询 Passkey 失败: {e}"))?;
+        Ok(exists != 0)
+    }
+
     // Encrypted push inbox
     pub fn count_push_inbox(&self, to_user_id: &str) -> Result<usize, String> {
         let conn = self.conn.lock().map_err(|_| "数据库锁异常".to_string())?;

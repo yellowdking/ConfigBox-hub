@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
   Download,
   ExternalLink,
+  FileUp,
   Loader2,
 } from 'lucide-react';
 import { api, formatError } from '../../api';
@@ -220,6 +221,7 @@ export interface ImportClashModalProps {
     rawYaml: string,
     alsoImportNodes: boolean,
     nodeTag?: string,
+    alsoCreateOutput?: boolean,
   ) => Promise<boolean>;
   onClose: () => void;
 }
@@ -229,7 +231,7 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
   onImportYaml,
   onClose,
 }) => {
-  const [tab, setTab] = useState<'url' | 'yaml'>('url');
+  const [tab, setTab] = useState<'url' | 'file' | 'yaml'>('url');
   const [url, setUrl] = useState('');
   const [urlName, setUrlName] = useState('');
   const [alsoTpl, setAlsoTpl] = useState(true);
@@ -237,10 +239,26 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
 
   const [yamlName, setYamlName] = useState('');
   const [rawYaml, setRawYaml] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [fileSize, setFileSize] = useState(0);
   const [alsoNodes, setAlsoNodes] = useState(true);
+  const [alsoYamlOutput, setAlsoYamlOutput] = useState(true);
   const [nodeTag, setNodeTag] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
+
+  const loadSelectedFile = async (file: File | undefined | null) => {
+    if (!file) return;
+    const text = await file.text();
+    setFileName(file.name);
+    setFileSize(file.size);
+    setRawYaml(text);
+    const stem = file.name.replace(/\.(ya?ml|conf|txt)$/i, '').trim();
+    if (stem && !yamlName.trim()) {
+      setYamlName(stem);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -259,10 +277,11 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
       } else {
         if (!rawYaml.trim()) return;
         const ok = await onImportYaml(
-          yamlName.trim() || '导入模板',
+          yamlName.trim() || fileName.replace(/\.(ya?ml|conf|txt)$/i, '') || '导入配置',
           rawYaml,
           alsoNodes,
           nodeTag.trim() || undefined,
+          alsoYamlOutput,
         );
         if (ok) onClose();
       }
@@ -276,7 +295,7 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
 
   return (
     <ModalShell
-      title="导入订阅"
+      title="导入配置"
       onClose={onClose}
       disabled={submitting}
       maxWidthClass="max-w-lg"
@@ -314,6 +333,17 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
             }`}
           >
             订阅链接
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('file')}
+            className={`px-3 py-1 rounded-md text-[12.5px] font-medium transition-colors ${
+              tab === 'file'
+                ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm'
+                : 'text-[#4C6366] hover:text-[#1B2C2E]'
+            }`}
+          >
+            YAML 文件
           </button>
           <button
             type="button"
@@ -387,10 +417,10 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
                 </label>
                 <input
                   type="text"
-                  autoFocus
+                  autoFocus={tab === 'yaml'}
                   value={yamlName}
                   onChange={(e) => setYamlName(e.target.value)}
-                  placeholder="导入模板"
+                  placeholder="可选，默认随文件名"
                   className="cb-input w-full h-9 px-3 text-[13px]"
                 />
               </div>
@@ -409,28 +439,88 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
               </div>
             </div>
 
-            <div>
-              <label className="block text-[12px] font-medium text-[#4C6366] mb-1">
-                YAML 内容
-              </label>
-              <textarea
-                rows={8}
-                value={rawYaml}
-                onChange={(e) => setRawYaml(e.target.value)}
-                placeholder="proxies: ..."
-                className="cb-input w-full p-2.5 font-mono text-[12px] leading-relaxed"
-              />
-            </div>
+            {tab === 'file' ? (
+              <div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".yaml,.yml,.conf,.txt,text/yaml,application/x-yaml,text/plain"
+                  onChange={(e) => {
+                    void loadSelectedFile(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    void loadSelectedFile(e.dataTransfer.files?.[0]);
+                  }}
+                  className="w-full py-7 px-4 rounded-xl border border-dashed border-[#9AC4BD] bg-[#E8EEED] hover:border-[#0F766E] hover:bg-[#D4E8E5]/40 transition-colors flex flex-col items-center justify-center gap-2 text-center"
+                >
+                  <FileUp className="w-6 h-6 text-[#0F766E]" />
+                  {fileName ? (
+                    <>
+                      <span className="text-[13px] font-semibold text-[#1B2C2E] break-all">
+                        {fileName}
+                      </span>
+                      <span className="text-[12px] text-[#4C6366]">
+                        {fileSize >= 1024
+                          ? `${(fileSize / 1024).toFixed(1)} KB`
+                          : `${fileSize} B`}{' '}
+                        · 点击更换文件
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-[13px] font-medium text-[#1B2C2E]">
+                        选择或拖拽配置文件
+                      </span>
+                      <span className="text-[12px] text-[#6F8588]">
+                        .yaml / .yml / .conf / .txt
+                      </span>
+                    </>
+                  )}
+                </button>
+              </div>
+            ) : (
+              <div>
+                <label className="block text-[12px] font-medium text-[#4C6366] mb-1">
+                  YAML 内容
+                </label>
+                <textarea
+                  rows={8}
+                  value={rawYaml}
+                  onChange={(e) => setRawYaml(e.target.value)}
+                  placeholder="proxies: ..."
+                  className="cb-input w-full p-2.5 font-mono text-[12px] leading-relaxed"
+                />
+              </div>
+            )}
 
-            <label className="inline-flex items-center gap-2 text-[12.5px] text-[#1B2C2E] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={alsoNodes}
-                onChange={(e) => setAlsoNodes(e.target.checked)}
-                className="w-4 h-4 accent-[#0F766E]"
-              />
-              <span>提取节点到节点库</span>
-            </label>
+            <div className="flex flex-wrap items-center gap-4 pt-1">
+              <label className="inline-flex items-center gap-2 text-[12.5px] text-[#1B2C2E] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={alsoNodes}
+                  onChange={(e) => setAlsoNodes(e.target.checked)}
+                  className="w-4 h-4 accent-[#0F766E]"
+                />
+                <span>提取节点到节点库</span>
+              </label>
+              <label className="inline-flex items-center gap-2 text-[12.5px] text-[#1B2C2E] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={alsoYamlOutput}
+                  onChange={(e) => setAlsoYamlOutput(e.target.checked)}
+                  className="w-4 h-4 accent-[#0F766E]"
+                />
+                <span>创建输出订阅</span>
+              </label>
+            </div>
           </div>
         )}
       </form>
