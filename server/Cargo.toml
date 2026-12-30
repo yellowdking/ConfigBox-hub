@@ -1,6 +1,6 @@
 [package]
 name = "configbox-hub"
-version = "2.0.4"
+version = "2.1.0"
 description = "ConfigBox Hub - Multi-User Zero-Knowledge Clash / Mihomo Config & Subscription Server"
 authors = ["ConfigBox"]
 edition = "2021"
