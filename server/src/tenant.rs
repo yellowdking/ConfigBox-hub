@@ -809,7 +809,27 @@ impl TenantHub {
         }
         sub.url = clean_url.clone();
         if sub.id.trim().is_empty() {
-            sub.id = new_short_id();
+            let existing = self.with_vault_read(ctx, |v| {
+                Ok(v.workspace
+                    .external_subscriptions
+                    .iter()
+                    .find(|s| s.url.trim() == clean_url)
+                    .cloned())
+            })?;
+            if let Some(prev) = existing {
+                sub.id = prev.id;
+                if sub.name.trim().is_empty() {
+                    sub.name = prev.name;
+                }
+                if sub.tag.trim().is_empty() {
+                    sub.tag = prev.tag;
+                }
+                if sub.name_prefix.is_empty() {
+                    sub.name_prefix = prev.name_prefix;
+                }
+            } else {
+                sub.id = new_short_id();
+            }
         }
         if sub.name.trim().is_empty() {
             sub.name = url::Url::parse(&clean_url)
@@ -873,9 +893,17 @@ impl TenantHub {
         &self,
         ctx: &TenantContext,
     ) -> Result<WorkspaceSnapshot, String> {
-        let subs = self.with_vault_read(ctx, |v| Ok(v.workspace.external_subscriptions.clone()))?;
-        if subs.is_empty() {
+        let raw_subs = self.with_vault_read(ctx, |v| Ok(v.workspace.external_subscriptions.clone()))?;
+        if raw_subs.is_empty() {
             return self.build_snapshot(ctx);
+        }
+        let mut seen_urls: HashSet<String> = HashSet::new();
+        let mut subs = Vec::with_capacity(raw_subs.len());
+        for s in raw_subs {
+            let key = s.url.trim().to_string();
+            if key.is_empty() || seen_urls.insert(key) {
+                subs.push(s);
+            }
         }
         let mut fetched_list = Vec::new();
         for mut sub in subs {
@@ -1108,11 +1136,26 @@ impl TenantHub {
             return Err("请输入订阅链接".to_string());
         }
         let (raw_body, userinfo_opt) = network::fetch_subscription(&clean_url).await?;
-        let derived_name = name
+        let existing_sub = self.with_vault_read(ctx, |v| {
+            Ok(v.workspace
+                .external_subscriptions
+                .iter()
+                .find(|s| s.url.trim() == clean_url)
+                .cloned())
+        })?;
+        let explicit_name = name
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(str::to_string)
+            .map(str::to_string);
+        let derived_name = explicit_name
+            .clone()
+            .or_else(|| {
+                existing_sub
+                    .as_ref()
+                    .map(|s| s.name.trim().to_string())
+                    .filter(|s| !s.is_empty())
+            })
             .or_else(|| {
                 url::Url::parse(&clean_url)
                     .ok()
@@ -1121,11 +1164,25 @@ impl TenantHub {
             .unwrap_or_else(|| "订阅配置".to_string());
 
         let sub = ExternalSubscription {
-            id: new_short_id(),
+            id: existing_sub
+                .as_ref()
+                .map(|s| s.id.clone())
+                .unwrap_or_else(new_short_id),
             name: derived_name.clone(),
             url: clean_url,
-            name_prefix: String::new(),
-            tag: derived_name.clone(),
+            name_prefix: existing_sub
+                .as_ref()
+                .map(|s| s.name_prefix.clone())
+                .unwrap_or_default(),
+            tag: if explicit_name.is_some() {
+                derived_name.clone()
+            } else {
+                existing_sub
+                    .as_ref()
+                    .map(|s| s.tag.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| derived_name.clone())
+            },
             last_updated_at: now_millis(),
             node_count: 0,
             userinfo: userinfo_opt.unwrap_or_default(),
@@ -1620,5 +1677,95 @@ mod tests {
             ..Default::default()
         };
         assert!(TenantHub::resolve_userinfo(&ws, &ext_out).contains("total=100"));
+    }
+
+    #[test]
+    fn test_subscription_refresh_rebuilds_encrypted_active_snapshot() {
+        let tmp_dir = std::env::temp_dir().join(format!("cb_sub_refresh_test_{}", new_short_id()));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let db = Arc::new(DbStore::open(&tmp_dir.join("configbox.db")).unwrap());
+        let hub = TenantHub::new(tmp_dir.clone(), db.clone(), 17890);
+
+        let user_id = "u_test".to_string();
+        let dek = [7u8; 32];
+        let sub_secret = crypto::generate_sub_secret();
+        let sub_secret_bytes = crypto::decode_sub_secret(&sub_secret).unwrap();
+        let sub_id = crypto::derive_sub_id(&sub_secret_bytes);
+        let (x_priv, x_pub) = crypto::generate_x25519_keypair();
+        let _ = x_priv;
+        db.insert_user(&crate::db::NewUser {
+            id: user_id.clone(),
+            username: "tester".to_string(),
+            role: "user".to_string(),
+            can_push: false,
+            sub_id,
+            auth_hash: "hash".to_string(),
+            kdf_salt: vec![],
+            pw_wrapped_dek: vec![],
+            rec_wrapped_dek: vec![],
+            x25519_pub: x_pub,
+            enc_x25519_priv: vec![],
+        })
+        .unwrap();
+        hub.init_user_vault(&user_id, &dek, sub_secret.clone()).unwrap();
+
+        let ctx = TenantContext {
+            user_id: user_id.clone(),
+            dek: Zeroizing::new(dek),
+        };
+        let ext_sub = ExternalSubscription {
+            id: "ext_snap".to_string(),
+            name: "测试订阅".to_string(),
+            url: "https://example.com/snap.yaml".to_string(),
+            name_prefix: String::new(),
+            tag: "测试订阅".to_string(),
+            last_updated_at: 0,
+            node_count: 0,
+            userinfo: String::new(),
+        };
+        let raw_v1 = "proxies:\n  - name: Snap-HK\n    type: trojan\n    server: 1.1.1.1\n    port: 443\n    password: p1\n";
+        hub.with_vault_mut(&ctx, |vault| {
+            engine::apply_external_subscription(&mut vault.workspace, &ext_sub, raw_v1)?;
+            let nid = vault.workspace.nodes[0].id.clone();
+            vault.workspace.outputs[0].node_selection_mode = NodeSelectionMode::Manual;
+            vault.workspace.outputs[0].selected_node_ids = vec![nid];
+            vault.workspace.outputs[0].group_mode = GroupOrchestrationMode::Board;
+            vault.workspace.outputs[0].custom_groups = vec![engine::build_proxy_group(
+                None,
+                "🚀 节点选择",
+                "select",
+                vec!["Snap-HK".to_string(), "DIRECT".to_string()],
+                None,
+                None,
+                None,
+                true,
+            )];
+            Ok(())
+        })
+        .unwrap();
+
+        let snap_v1 = hub
+            .resolve_by_token_and_key(&sub_secret, "active")
+            .expect("active snapshot v1");
+        assert!(snap_v1.yaml_content.contains("1.1.1.1"));
+        assert!(snap_v1.yaml_content.contains("443"));
+
+        let raw_v2 = "proxies:\n  - name: Snap-HK\n    type: trojan\n    server: 2.2.2.2\n    port: 8443\n    password: p2\n";
+        hub.with_vault_mut(&ctx, |vault| {
+            engine::apply_external_subscription(&mut vault.workspace, &ext_sub, raw_v2)?;
+            assert_eq!(vault.workspace.nodes.len(), 1);
+            Ok(())
+        })
+        .unwrap();
+
+        let snap_v2 = hub
+            .resolve_by_token_and_key(&sub_secret, "active")
+            .expect("active snapshot v2");
+        assert!(snap_v2.yaml_content.contains("2.2.2.2"));
+        assert!(snap_v2.yaml_content.contains("8443"));
+        assert!(snap_v2.yaml_content.contains("p2"));
+        assert!(!snap_v2.yaml_content.contains("1.1.1.1"));
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }
