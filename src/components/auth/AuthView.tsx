@@ -4,6 +4,7 @@ import { authApi } from '../../authApi';
 import { formatError } from '../../api';
 import { copyToClipboard } from '../../utils/clipboard';
 import type { AuthStatus } from '../../types';
+import { AnimatedSwitch } from '../common/Motion';
 
 const LogoMark: React.FC = () => (
   <svg viewBox="0 0 28 28" className="w-8 h-8 shrink-0" aria-hidden="true">
@@ -185,7 +186,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
   if (pendingRecoveryKey) {
     return (
       <div className="min-h-[100dvh] w-screen flex items-center justify-center p-4">
-        <div className="cb-motion-enter-zoom cb-card cb-card-glow w-full max-w-[440px] p-7 space-y-5">
+        <div className="cb-card cb-card-glow w-full max-w-[440px] p-7 space-y-5">
           <div className="flex items-center gap-3">
             <LogoMark />
             <h1 className="text-[20px] font-bold text-ink">保存恢复密钥</h1>
@@ -228,7 +229,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
   return (
     <div className="min-h-[100dvh] w-screen flex items-center justify-center p-4">
-      <div className="cb-motion-enter-zoom cb-card cb-card-glow w-full max-w-[420px] p-7 space-y-5">
+      <div className="cb-card cb-card-glow w-full max-w-[420px] p-7 space-y-5">
         <div className="flex items-center gap-3">
           <LogoMark />
           <div className="text-[20px] font-bold text-ink tracking-tight">
@@ -298,6 +299,10 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 清空重建
               </button>
             </div>
+            <AnimatedSwitch
+              viewKey={showClearMode ? 'unlock-clear' : 'unlock-recover'}
+              mode="fade"
+            >
             {!showClearMode ? (
               <form onSubmit={handleRecoverSubmit} className="space-y-3.5">
                 <input
@@ -343,6 +348,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 </button>
               </form>
             )}
+            </AnimatedSwitch>
             <button type="button" onClick={() => void handleCancelPending()} className="w-full h-10 cb-btn-ghost text-[14px]">
               返回登录
             </button>
@@ -368,55 +374,61 @@ export const AuthView: React.FC<AuthViewProps> = ({
               </div>
             )}
 
-            <form onSubmit={handleAuthSubmit} className="space-y-3.5">
-              <input
-                type="text"
-                autoFocus
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="用户名"
-                className="cb-input w-full h-11 px-4 text-[15px]"
-              />
-              <input
-                type="password"
-                autoComplete={!status.initialized || mode === 'register' ? 'new-password' : 'current-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="密码"
-                className="cb-input w-full h-11 px-4 text-[15px]"
-              />
-              {error && <div className="text-[13.5px] text-danger">{error}</div>}
-              <button
-                type="submit"
-                disabled={submitting || !username.trim() || password.length < 6}
-                className="w-full h-11 cb-btn-primary text-[15px] font-semibold inline-flex items-center justify-center gap-2"
-              >
-                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>{!status.initialized ? '创建并进入' : mode === 'register' ? '注册' : '登录'}</span>
-              </button>
-            </form>
+            <AnimatedSwitch
+              viewKey={!status.initialized ? 'init' : mode}
+              mode="fade"
+              className="space-y-3.5"
+            >
+              <form onSubmit={handleAuthSubmit} className="space-y-3.5">
+                <input
+                  type="text"
+                  autoFocus
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="用户名"
+                  className="cb-input w-full h-11 px-4 text-[15px]"
+                />
+                <input
+                  type="password"
+                  autoComplete={!status.initialized || mode === 'register' ? 'new-password' : 'current-password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="密码"
+                  className="cb-input w-full h-11 px-4 text-[15px]"
+                />
+                {error && <div className="text-[13.5px] text-danger">{error}</div>}
+                <button
+                  type="submit"
+                  disabled={submitting || !username.trim() || password.length < 6}
+                  className="w-full h-11 cb-btn-primary text-[15px] font-semibold inline-flex items-center justify-center gap-2"
+                >
+                  {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{!status.initialized ? '创建并进入' : mode === 'register' ? '注册' : '登录'}</span>
+                </button>
+              </form>
 
-            {status.initialized && mode === 'login' && status.passkeyAllowed && (
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void handlePasskeyLogin()}
-                className="w-full h-10 cb-btn-secondary text-[14px] font-medium inline-flex items-center justify-center gap-2"
-              >
-                {passkeySubmitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin text-accent" />
-                    <span>验证中（点击取消）</span>
-                  </>
-                ) : (
-                  <>
-                    <KeyRound className="w-4 h-4 text-accent" />
-                    <span>Passkey 登录</span>
-                  </>
-                )}
-              </button>
-            )}
+              {status.initialized && mode === 'login' && status.passkeyAllowed && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handlePasskeyLogin()}
+                  className="w-full h-10 cb-btn-secondary text-[14px] font-medium inline-flex items-center justify-center gap-2"
+                >
+                  {passkeySubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin text-accent" />
+                      <span>验证中（点击取消）</span>
+                    </>
+                  ) : (
+                    <>
+                      <KeyRound className="w-4 h-4 text-accent" />
+                      <span>Passkey 登录</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </AnimatedSwitch>
           </>
         )}
       </div>

@@ -150,6 +150,89 @@ interface ActiveSpeedtestRun {
   cancelled: boolean;
 }
 
+const DesktopNavRail: React.FC<{
+  items: Array<{
+    key: AppModule;
+    label: string;
+    icon: LucideIcon;
+    count?: number;
+  }>;
+  activeTab: AppModule;
+  onSelect: (tab: AppModule) => void;
+}> = ({ items, activeTab, onSelect }) => {
+  const navBtnRefs = useRef<Partial<Record<AppModule, HTMLButtonElement | null>>>({});
+  const [navPill, setNavPill] = useState<{ top: number; height: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const updatePill = () => {
+      const btn = navBtnRefs.current[activeTab];
+      if (!btn) return;
+      setNavPill({ top: btn.offsetTop, height: btn.offsetHeight });
+    };
+    updatePill();
+    window.addEventListener('resize', updatePill);
+    return () => window.removeEventListener('resize', updatePill);
+  }, [activeTab, items.length]);
+
+  return (
+    <aside className="hidden md:flex w-[212px] shrink-0 cb-sidebar px-3 py-4 flex-col select-none">
+      <div className="relative flex flex-col gap-1.5">
+        {navPill && (
+          <div
+            aria-hidden="true"
+            className="cb-glide-pill pointer-events-none absolute left-0 right-0 rounded-2xl z-0"
+            style={{
+              transform: `translate3d(0, ${navPill.top}px, 0)`,
+              height: `${navPill.height}px`,
+            }}
+          >
+            <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-accent" />
+          </div>
+        )}
+        {items.map((item) => {
+          const Icon = item.icon;
+          const isSelected = activeTab === item.key;
+          return (
+            <button
+              key={item.key}
+              ref={(el) => {
+                navBtnRefs.current[item.key] = el;
+              }}
+              type="button"
+              onClick={() => onSelect(item.key)}
+              className={`relative z-10 w-full h-11 px-3.5 rounded-2xl flex items-center justify-between text-[15px] transition-colors duration-200 ${
+                isSelected
+                  ? 'text-ink font-semibold'
+                  : 'text-muted hover:text-ink hover:bg-hover font-medium'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Icon
+                  className={`w-[18px] h-[18px] transition-colors duration-200 ${
+                    isSelected ? 'text-accent' : 'text-subtle'
+                  }`}
+                />
+                <span>{item.label}</span>
+              </span>
+              {typeof item.count === 'number' && (
+                <span
+                  className={`font-mono text-[12px] font-semibold tabular-nums px-2 py-0.5 rounded-full transition-colors duration-200 ${
+                    isSelected
+                      ? 'bg-accentSoft text-accentInk'
+                      : 'bg-soft text-muted'
+                  }`}
+                >
+                  {item.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </aside>
+  );
+};
+
 export function App() {
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
@@ -189,9 +272,6 @@ export function App() {
   );
 
   const activeRunRef = useRef<ActiveSpeedtestRun | null>(null);
-  const navRailRef = useRef<HTMLDivElement | null>(null);
-  const navBtnRefs = useRef<Partial<Record<AppModule, HTMLButtonElement | null>>>({});
-  const [navPill, setNavPill] = useState<{ top: number; height: number } | null>(null);
   const [fileDragActive, setFileDragActive] = useState(false);
   const [droppedFile, setDroppedFile] = useState<{
     name: string;
@@ -256,23 +336,47 @@ export function App() {
   }, [notify]);
 
   const handleAuthenticated = useCallback(async () => {
-    setLoading(true);
-    const st = await refreshAuthStatus();
-    if (st?.authenticated) {
-      await Promise.all([refreshSnapshot(), refreshInbox()]);
-    } else {
+    try {
+      const st = await authApi.status();
+      if (st.authenticated && st.user) {
+        const [snap, inboxRes] = await Promise.all([
+          api.getSnapshot(),
+          authApi.listInbox().catch(() => ({ items: [] as PushInboxItem[] })),
+        ]);
+        setSnapshot(snap);
+        setInbox(inboxRes.items);
+        setAuthStatus(st);
+        setLoading(false);
+      } else {
+        closeEventSource();
+        setSnapshot(null);
+        setInbox([]);
+        setAuthStatus(st);
+        setLoading(false);
+      }
+    } catch (err) {
+      notify(formatError(err), true);
       setLoading(false);
     }
-  }, [refreshAuthStatus, refreshInbox, refreshSnapshot]);
+  }, [notify]);
 
   const handleLogout = useCallback(async () => {
     await authApi.logout().catch(() => undefined);
     closeEventSource();
+    try {
+      const st = await authApi.status();
+      setAuthStatus(st);
+    } catch {
+      setAuthStatus((prev) =>
+        prev
+          ? { ...prev, authenticated: false, state: 'logged_out', user: null }
+          : prev,
+      );
+    }
     setSnapshot(null);
     setInbox([]);
     setActiveTab('outputs');
-    await refreshAuthStatus();
-  }, [refreshAuthStatus]);
+  }, []);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -653,166 +757,139 @@ export function App() {
     };
   }, []);
 
-  // Measure active desktop nav button for smooth gliding spring indicator
-  useLayoutEffect(() => {
-    const updatePill = () => {
-      const btn = navBtnRefs.current[activeTab];
-      if (!btn) return;
-      setNavPill({ top: btn.offsetTop, height: btn.offsetHeight });
-    };
-    updatePill();
-    window.addEventListener('resize', updatePill);
-    return () => window.removeEventListener('resize', updatePill);
-  }, [activeTab, authStatus?.authenticated, loading]);
+  const screenKey: 'boot' | 'auth' | 'workspace' =
+    !authStatus || (authStatus.authenticated && !snapshot && loading)
+      ? 'boot'
+      : authStatus.authenticated && authStatus.user && snapshot
+        ? 'workspace'
+        : 'auth';
 
-  if (!authStatus) {
-    return (
-      <>
-        <AmbientCanvas />
-        <div className="h-[100dvh] w-screen flex items-center justify-center text-muted text-[15px] font-medium relative z-10">
-          加载中...
-        </div>
-      </>
-    );
-  }
-
-  if (!authStatus.authenticated || !authStatus.user) {
-    return (
-      <>
-        <AmbientCanvas />
-        <div className="fixed top-4 right-4 z-40">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label="切换深色/浅色模式"
-            title="切换深色/浅色模式"
-            className={`relative inline-flex h-7 w-12 items-center rounded-full border border-line transition-colors shadow-inner shrink-0 ${
-              isDark ? 'bg-stone-800' : 'bg-stone-300/80'
-            }`}
-          >
-            <span
-              className={`inline-flex h-5 w-5 transform rounded-full bg-[#fffdf9] shadow transition-transform duration-300 ease-out items-center justify-center ${
-                isDark ? 'translate-x-6' : 'translate-x-1'
-              }`}
-            >
-              {isDark ? (
-                <Moon className="w-3 h-3 text-stone-700" />
-              ) : (
-                <Sun className="w-3 h-3 text-accent" />
-              )}
-            </span>
-          </button>
-        </div>
-        <div className="relative z-10">
-          <AuthView
-            status={authStatus}
-            onAuthenticated={handleAuthenticated}
-            onRefreshStatus={async () => {
-              await refreshAuthStatus();
-            }}
-            onNotify={notify}
-          />
-        </div>
-        {toast && (
-          <div
-            className={`cb-toast-in fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl cb-popover text-[14px] font-semibold ${
-              toast.isError
-                ? 'border-rose-400/40 text-danger'
-                : 'text-ink'
-            }`}
-          >
-            {toast.text}
-          </div>
-        )}
-      </>
-    );
-  }
-
-  if (loading || !snapshot) {
-    return (
-      <>
-        <AmbientCanvas />
-        <div className="h-[100dvh] w-screen flex items-center justify-center text-muted text-[15px] font-medium relative z-10">
-          加载中...
-        </div>
-      </>
-    );
-  }
-
-  const currentUser = authStatus.user;
+  const currentUser = screenKey === 'workspace' ? authStatus?.user ?? null : null;
 
   const navItems: Array<{
     key: AppModule;
     label: string;
     icon: LucideIcon;
     count?: number;
-  }> = [
-    {
-      key: 'outputs',
-      label: '配置',
-      icon: Share2,
-      count: snapshot.outputs.length,
-    },
-    {
-      key: 'nodes',
-      label: '节点池',
-      icon: Globe,
-      count: snapshot.nodes.length,
-    },
-    {
-      key: 'push',
-      label: '推送',
-      icon: Inbox,
-      count: inbox.length > 0 ? inbox.length : undefined,
-    },
-    {
-      key: 'account',
-      label: '账号',
-      icon: User,
-    },
-    ...(currentUser.role === 'admin'
+  }> =
+    currentUser && snapshot
       ? [
           {
-            key: 'admin' as AppModule,
-            label: '管理',
-            icon: Shield,
+            key: 'outputs',
+            label: '配置',
+            icon: Share2,
+            count: snapshot.outputs.length,
           },
+          {
+            key: 'nodes',
+            label: '节点池',
+            icon: Globe,
+            count: snapshot.nodes.length,
+          },
+          {
+            key: 'push',
+            label: '推送',
+            icon: Inbox,
+            count: inbox.length > 0 ? inbox.length : undefined,
+          },
+          {
+            key: 'account',
+            label: '账号',
+            icon: User,
+          },
+          ...(currentUser.role === 'admin'
+            ? [
+                {
+                  key: 'admin' as AppModule,
+                  label: '管理',
+                  icon: Shield,
+                },
+              ]
+            : []),
         ]
-      : []),
-  ];
+      : [];
 
   return (
-    <div className="h-[100dvh] w-screen flex flex-col text-ink overflow-hidden relative">
+    <div className="h-[100dvh] w-screen overflow-hidden relative text-ink">
       <AmbientCanvas />
-      {/* TopBar (60px) */}
-      <header className="h-[60px] shrink-0 px-4 md:px-6 cb-topbar flex items-center justify-between gap-3 md:gap-4 select-none z-20">
-        <div className="flex items-center gap-2.5 md:gap-3 min-w-0 flex-1">
-          <IceJadeLogo />
-          <span className="hidden sm:inline text-[18px] font-bold text-ink tracking-tight shrink-0">
-            ConfigBox Hub
-          </span>
-          {snapshot.outputs.length > 0 && (
-            <select
-              value={snapshot.activeOutputId}
-              onChange={(e) =>
-                void runSnapshotAction(() => api.selectOutput(e.target.value))
-              }
-              aria-label="当前配置"
-              className="sm:ml-1 cb-input h-10 px-3 text-[14px] font-medium flex-1 min-w-0 sm:flex-initial sm:max-w-[280px]"
-            >
-              {snapshot.outputs.map((out) => (
-                <option key={out.id} value={out.id}>
-                  {out.name} ({snapshot.compiledNodeCounts[out.id] ?? 0})
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
+      <AnimatedSwitch
+        viewKey={screenKey}
+        mode="zoom"
+        className="h-[100dvh] w-screen relative z-10"
+      >
+        {screenKey === 'boot' && (
+          <div className="h-[100dvh] w-screen flex items-center justify-center text-muted text-[15px] font-medium">
+            加载中...
+          </div>
+        )}
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setActiveTab('outputs')}
+        {screenKey === 'auth' && authStatus && (
+          <div className="relative h-[100dvh] w-screen overflow-y-auto">
+            <div className="fixed top-4 right-4 z-40">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label="切换深色/浅色模式"
+                title="切换深色/浅色模式"
+                className={`relative inline-flex h-7 w-12 items-center rounded-full border border-line transition-colors shadow-inner shrink-0 ${
+                  isDark ? 'bg-stone-800' : 'bg-stone-300/80'
+                }`}
+              >
+                <span
+                  className={`inline-flex h-5 w-5 transform rounded-full bg-[#fffdf9] shadow transition-transform duration-300 ease-out items-center justify-center ${
+                    isDark ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                >
+                  {isDark ? (
+                    <Moon className="w-3 h-3 text-stone-700" />
+                  ) : (
+                    <Sun className="w-3 h-3 text-accent" />
+                  )}
+                </span>
+              </button>
+            </div>
+            <AuthView
+              status={authStatus}
+              onAuthenticated={handleAuthenticated}
+              onRefreshStatus={async () => {
+                await refreshAuthStatus();
+              }}
+              onNotify={notify}
+            />
+          </div>
+        )}
+
+        {screenKey === 'workspace' && snapshot && currentUser && (
+          <div className="h-[100dvh] w-screen flex flex-col text-ink overflow-hidden relative">
+            {/* TopBar (60px) */}
+            <header className="h-[60px] shrink-0 px-4 md:px-6 cb-topbar flex items-center justify-between gap-3 md:gap-4 select-none z-20">
+              <div className="flex items-center gap-2.5 md:gap-3 min-w-0 flex-1">
+                <IceJadeLogo />
+                <span className="hidden sm:inline text-[18px] font-bold text-ink tracking-tight shrink-0">
+                  ConfigBox Hub
+                </span>
+                {snapshot.outputs.length > 0 && (
+                  <select
+                    value={snapshot.activeOutputId}
+                    onChange={(e) =>
+                      void runSnapshotAction(() => api.selectOutput(e.target.value))
+                    }
+                    aria-label="当前配置"
+                    className="sm:ml-1 cb-input h-10 px-3 text-[14px] font-medium flex-1 min-w-0 sm:flex-initial sm:max-w-[280px]"
+                  >
+                    {snapshot.outputs.map((out) => (
+                      <option key={out.id} value={out.id}>
+                        {out.name} ({snapshot.compiledNodeCounts[out.id] ?? 0})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('outputs')}
             className={`h-9 px-3 sm:px-3.5 rounded-full border text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors ${
               snapshot.subServerRunning
                 ? 'cb-badge-emerald'
@@ -859,61 +936,11 @@ export function App() {
       {/* Main Layout Below TopBar */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative z-10">
         {/* Desktop Left Navigation Rail (212px) with Gliding Spring Pill */}
-        <aside className="hidden md:flex w-[212px] shrink-0 cb-sidebar px-3 py-4 flex-col select-none">
-          <div ref={navRailRef} className="relative flex flex-col gap-1.5">
-            {navPill && (
-              <div
-                aria-hidden="true"
-                className="cb-glide-pill pointer-events-none absolute left-0 right-0 rounded-2xl z-0"
-                style={{
-                  transform: `translate3d(0, ${navPill.top}px, 0)`,
-                  height: `${navPill.height}px`,
-                }}
-              >
-                <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-accent" />
-              </div>
-            )}
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isSelected = activeTab === item.key;
-              return (
-                <button
-                  key={item.key}
-                  ref={(el) => {
-                    navBtnRefs.current[item.key] = el;
-                  }}
-                  type="button"
-                  onClick={() => setActiveTab(item.key)}
-                  className={`relative z-10 w-full h-11 px-3.5 rounded-2xl flex items-center justify-between text-[15px] transition-colors duration-200 ${
-                    isSelected
-                      ? 'text-ink font-semibold'
-                      : 'text-muted hover:text-ink hover:bg-hover font-medium'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Icon
-                      className={`w-[18px] h-[18px] transition-colors duration-200 ${
-                        isSelected ? 'text-accent' : 'text-subtle'
-                      }`}
-                    />
-                    <span>{item.label}</span>
-                  </span>
-                  {typeof item.count === 'number' && (
-                    <span
-                      className={`font-mono text-[12px] font-semibold tabular-nums px-2 py-0.5 rounded-full transition-colors duration-200 ${
-                        isSelected
-                          ? 'bg-accentSoft text-accentInk'
-                          : 'bg-soft text-muted'
-                      }`}
-                    >
-                      {item.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </aside>
+        <DesktopNavRail
+          items={navItems}
+          activeTab={activeTab}
+          onSelect={setActiveTab}
+        />
 
         {/* Right Scrollable Workspace */}
         <main className="flex-1 min-w-0 overflow-y-auto overscroll-y-contain bg-transparent">
@@ -1133,7 +1160,7 @@ export function App() {
             {activeTab === 'push' && (
               <PushView
                 user={currentUser}
-                globalPushEnabled={authStatus.globalPushEnabled}
+                globalPushEnabled={Boolean(authStatus?.globalPushEnabled)}
                 snapshot={snapshot}
                 inbox={inbox}
                 onRefreshInbox={refreshInbox}
@@ -1145,7 +1172,7 @@ export function App() {
             {activeTab === 'account' && (
               <AccountView
                 user={currentUser}
-                passkeyAllowed={authStatus.passkeyAllowed}
+                passkeyAllowed={Boolean(authStatus?.passkeyAllowed)}
                 snapshot={snapshot}
                 onRefreshStatus={async () => {
                   await refreshAuthStatus();
@@ -1285,11 +1312,18 @@ export function App() {
           </div>
         </ModalShell>
       )}
+          </div>
+        )}
+      </AnimatedSwitch>
 
       {/* Bottom-Right Toast */}
       {toast && (
         <div
-          className={`cb-toast-in fixed bottom-[76px] left-4 right-4 md:bottom-6 md:left-auto md:right-6 z-50 px-4 py-3 rounded-2xl cb-popover text-[14px] font-semibold transition-all flex items-center justify-between md:justify-start gap-3 ${
+          className={`cb-toast-in fixed left-4 right-4 md:left-auto md:right-6 z-50 px-4 py-3 rounded-2xl cb-popover text-[14px] font-semibold transition-all flex items-center justify-between md:justify-start gap-3 ${
+            screenKey === 'workspace'
+              ? 'bottom-[76px] md:bottom-6'
+              : 'bottom-5'
+          } ${
             toast.isError
               ? 'border-rose-400/40 text-danger'
               : 'text-ink'
