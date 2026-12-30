@@ -2,15 +2,15 @@ name: CI & Docker Release
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "dev"]
     tags: ["v*"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "dev"]
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || 'release-line' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/dev' }}
 
 permissions:
   contents: read
@@ -226,10 +226,14 @@ jobs:
           {
             echo "semver=${SEMVER}"
             echo "tags<<EOF"
-            echo "${DH_USER_LOWER}/configbox-hub:latest"
-            echo "${DH_USER_LOWER}/configbox-hub:v${SEMVER}"
-            echo "${DH_USER_LOWER}/configbox-hub:${SEMVER}"
-            echo "${DH_USER_LOWER}/configbox-hub:${MAJOR_MINOR}"
+            if [[ "${GITHUB_REF}" == "refs/heads/dev" ]]; then
+              echo "${DH_USER_LOWER}/configbox-hub:dev"
+            else
+              echo "${DH_USER_LOWER}/configbox-hub:latest"
+              echo "${DH_USER_LOWER}/configbox-hub:v${SEMVER}"
+              echo "${DH_USER_LOWER}/configbox-hub:${SEMVER}"
+              echo "${DH_USER_LOWER}/configbox-hub:${MAJOR_MINOR}"
+            fi
             echo "EOF"
           } >> "${GITHUB_OUTPUT}"
 
@@ -250,6 +254,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Clean up legacy Docker Hub repository (configbox)
+        if: github.ref != 'refs/heads/dev'
         run: |
           python3 - <<'PY'
           import json

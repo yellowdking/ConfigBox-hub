@@ -185,28 +185,28 @@ export const AuthView: React.FC<AuthViewProps> = ({
   if (pendingRecoveryKey) {
     return (
       <div className="min-h-[100dvh] w-screen flex items-center justify-center p-4">
-        <div className="cb-card w-full max-w-md p-6 space-y-4">
-          <div className="flex items-center gap-2.5">
+        <div className="cb-card w-full max-w-[440px] p-7 space-y-5">
+          <div className="flex items-center gap-3">
             <LogoMark />
-            <h1 className="text-[18px] font-bold text-[#1B2C2E]">保存恢复密钥</h1>
+            <h1 className="text-[20px] font-bold text-[#1B2C2E]">保存恢复密钥</h1>
           </div>
-          <div className="cb-panel p-3.5 font-mono text-[13px] text-[#1B2C2E] break-all select-all leading-relaxed">
+          <div className="cb-panel p-4 font-mono text-[14px] text-[#1B2C2E] break-all select-all leading-relaxed">
             {pendingRecoveryKey}
           </div>
           <button
             type="button"
             onClick={() => void handleCopyRecovery()}
-            className="w-full h-9 cb-btn-secondary text-[13px] font-medium inline-flex items-center justify-center gap-1.5"
+            className="w-full h-10 cb-btn-secondary text-[14px] font-medium inline-flex items-center justify-center gap-2"
           >
             {copiedKey ? <Check className="w-4 h-4 text-[#136643]" /> : <Copy className="w-4 h-4" />}
             <span>{copiedKey ? '已复制' : '复制'}</span>
           </button>
-          <label className="flex items-center gap-2 text-[13px] text-[#1B2C2E] cursor-pointer">
+          <label className="flex items-center gap-2.5 text-[14px] text-[#1B2C2E] cursor-pointer">
             <input
               type="checkbox"
               checked={savedConfirmed}
               onChange={(e) => setSavedConfirmed(e.target.checked)}
-              className="w-4 h-4 accent-[#0F766E]"
+              className="w-[18px] h-[18px] accent-[#0F766E]"
             />
             <span>已保存恢复密钥</span>
           </label>
@@ -217,7 +217,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               setPendingRecoveryKey(null);
               void onAuthenticated();
             }}
-            className="w-full h-10 cb-btn-primary text-[13.5px] font-semibold"
+            className="w-full h-11 cb-btn-primary text-[15px] font-semibold"
           >
             进入
           </button>
@@ -228,10 +228,10 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
   return (
     <div className="min-h-[100dvh] w-screen flex items-center justify-center p-4">
-      <div className="cb-card w-full max-w-sm p-6 space-y-4">
-        <div className="flex items-center gap-2.5">
+      <div className="cb-card w-full max-w-[420px] p-7 space-y-5">
+        <div className="flex items-center gap-3">
           <LogoMark />
-          <div className="text-[18px] font-bold text-[#1B2C2E] tracking-tight">
+          <div className="text-[20px] font-bold text-[#1B2C2E] tracking-tight">
             {status.state === 'pending_totp'
               ? '两步验证'
               : status.state === 'pending_unlock'
@@ -243,132 +243,132 @@ export const AuthView: React.FC<AuthViewProps> = ({
         </div>
 
         {status.state === 'pending_totp' ? (
-          <form onSubmit={handleTotpSubmit} className="space-y-3">
+          <form onSubmit={handleTotpSubmit} className="space-y-3.5">
             <input
               type="text"
               autoFocus
               value={totpCode}
               onChange={(e) => setTotpCode(e.target.value)}
               placeholder="验证码或备用码"
-              className="cb-input w-full h-10 px-3 font-mono text-[14px]"
+              className="cb-input w-full h-11 px-4 font-mono text-[15px]"
             />
-            {error && <div className="text-[12.5px] text-[#AA303B]">{error}</div>}
-            <button type="submit" disabled={submitting || !totpCode.trim()} className="w-full h-10 cb-btn-primary text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5">
+            {error && <div className="text-[13.5px] text-[#AA303B]">{error}</div>}
+            <button type="submit" disabled={submitting || !totpCode.trim()} className="w-full h-11 cb-btn-primary text-[15px] font-semibold inline-flex items-center justify-center gap-2">
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>验证</span>
             </button>
-            <button type="button" onClick={() => void handleCancelPending()} className="w-full h-9 cb-btn-ghost text-[13px]">
+            <button type="button" onClick={() => void handleCancelPending()} className="w-full h-10 cb-btn-ghost text-[14px]">
               返回登录
             </button>
           </form>
         ) : status.state === 'pending_unlock' && status.unlockReason === 'passkey_no_prf' ? (
-          <form onSubmit={handleUnlockPwSubmit} className="space-y-3">
+          <form onSubmit={handleUnlockPwSubmit} className="space-y-3.5">
             <input
               type="password"
               autoFocus
               value={unlockPw}
               onChange={(e) => setUnlockPw(e.target.value)}
               placeholder="输入登录密码"
-              className="cb-input w-full h-10 px-3 text-[13.5px]"
+              className="cb-input w-full h-11 px-4 text-[15px]"
             />
-            {error && <div className="text-[12.5px] text-[#AA303B]">{error}</div>}
-            <button type="submit" disabled={submitting || !unlockPw} className="w-full h-10 cb-btn-primary text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5">
+            {error && <div className="text-[13.5px] text-[#AA303B]">{error}</div>}
+            <button type="submit" disabled={submitting || !unlockPw} className="w-full h-11 cb-btn-primary text-[15px] font-semibold inline-flex items-center justify-center gap-2">
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>解锁</span>
             </button>
-            <button type="button" onClick={() => void handleCancelPending()} className="w-full h-9 cb-btn-ghost text-[13px]">
+            <button type="button" onClick={() => void handleCancelPending()} className="w-full h-10 cb-btn-ghost text-[14px]">
               返回登录
             </button>
           </form>
         ) : status.state === 'pending_unlock' ? (
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 p-1 rounded-lg bg-[#DCE5E4] border border-[#C4D2D0]">
+          <div className="space-y-3.5">
+            <div className="grid grid-cols-2 p-1 rounded-xl bg-[#DCE5E4] border border-[#C4D2D0]">
               <button
                 type="button"
                 onClick={() => { setShowClearMode(false); setError(''); }}
-                className={`h-8 rounded-md text-[12.5px] font-medium ${!showClearMode ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm' : 'text-[#4C6366]'}`}
+                className={`h-9 rounded-lg text-[13.5px] font-medium ${!showClearMode ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm font-semibold' : 'text-[#4C6366]'}`}
               >
                 恢复数据
               </button>
               <button
                 type="button"
                 onClick={() => { setShowClearMode(true); setError(''); }}
-                className={`h-8 rounded-md text-[12.5px] font-medium ${showClearMode ? 'bg-[#F3F6F6] text-[#AA303B] shadow-sm' : 'text-[#4C6366]'}`}
+                className={`h-9 rounded-lg text-[13.5px] font-medium ${showClearMode ? 'bg-[#F3F6F6] text-[#AA303B] shadow-sm font-semibold' : 'text-[#4C6366]'}`}
               >
                 清空重建
               </button>
             </div>
             {!showClearMode ? (
-              <form onSubmit={handleRecoverSubmit} className="space-y-3">
+              <form onSubmit={handleRecoverSubmit} className="space-y-3.5">
                 <input
                   type="text"
                   value={recoveryKeyInput}
                   onChange={(e) => setRecoveryKeyInput(e.target.value)}
                   placeholder="恢复密钥"
-                  className="cb-input w-full h-10 px-3 font-mono text-[12.5px]"
+                  className="cb-input w-full h-11 px-4 font-mono text-[13.5px]"
                 />
                 <input
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="设置新密码"
-                  className="cb-input w-full h-10 px-3 text-[13.5px]"
+                  className="cb-input w-full h-11 px-4 text-[15px]"
                 />
-                {error && <div className="text-[12.5px] text-[#AA303B]">{error}</div>}
-                <button type="submit" disabled={submitting || !recoveryKeyInput.trim() || newPassword.length < 6} className="w-full h-10 cb-btn-primary text-[13.5px] font-semibold">
+                {error && <div className="text-[13.5px] text-[#AA303B]">{error}</div>}
+                <button type="submit" disabled={submitting || !recoveryKeyInput.trim() || newPassword.length < 6} className="w-full h-11 cb-btn-primary text-[15px] font-semibold">
                   恢复并设置新密码
                 </button>
               </form>
             ) : (
-              <form onSubmit={handleResetVaultSubmit} className="space-y-3">
+              <form onSubmit={handleResetVaultSubmit} className="space-y-3.5">
                 <input
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="设置新密码"
-                  className="cb-input w-full h-10 px-3 text-[13.5px]"
+                  className="cb-input w-full h-11 px-4 text-[15px]"
                 />
-                <label className="flex items-center gap-2 text-[12.5px] text-[#AA303B] cursor-pointer">
+                <label className="flex items-center gap-2.5 text-[13.5px] text-[#AA303B] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={confirmClear}
                     onChange={(e) => setConfirmClear(e.target.checked)}
-                    className="w-4 h-4 accent-[#AA303B]"
+                    className="w-[18px] h-[18px] accent-[#AA303B]"
                   />
                   <span>确认清空旧配置并重新开始</span>
                 </label>
-                {error && <div className="text-[12.5px] text-[#AA303B]">{error}</div>}
-                <button type="submit" disabled={submitting || !confirmClear || newPassword.length < 6} className="w-full h-10 rounded-lg bg-[#AA303B] text-white text-[13.5px] font-semibold disabled:opacity-45">
+                {error && <div className="text-[13.5px] text-[#AA303B]">{error}</div>}
+                <button type="submit" disabled={submitting || !confirmClear || newPassword.length < 6} className="w-full h-11 rounded-xl bg-[#AA303B] text-white text-[15px] font-semibold disabled:opacity-45">
                   清空并继续
                 </button>
               </form>
             )}
-            <button type="button" onClick={() => void handleCancelPending()} className="w-full h-9 cb-btn-ghost text-[13px]">
+            <button type="button" onClick={() => void handleCancelPending()} className="w-full h-10 cb-btn-ghost text-[14px]">
               返回登录
             </button>
           </div>
         ) : (
           <>
             {status.initialized && status.registrationEnabled && (
-              <div className="grid grid-cols-2 p-1 rounded-lg bg-[#DCE5E4] border border-[#C4D2D0]">
+              <div className="grid grid-cols-2 p-1 rounded-xl bg-[#DCE5E4] border border-[#C4D2D0]">
                 <button
                   type="button"
                   onClick={() => { setMode('login'); setError(''); }}
-                  className={`h-8 rounded-md text-[13px] font-medium ${mode === 'login' ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm' : 'text-[#4C6366]'}`}
+                  className={`h-9 rounded-lg text-[14px] font-medium ${mode === 'login' ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm font-semibold' : 'text-[#4C6366]'}`}
                 >
                   登录
                 </button>
                 <button
                   type="button"
                   onClick={() => { setMode('register'); setError(''); }}
-                  className={`h-8 rounded-md text-[13px] font-medium ${mode === 'register' ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm' : 'text-[#4C6366]'}`}
+                  className={`h-9 rounded-lg text-[14px] font-medium ${mode === 'register' ? 'bg-[#F3F6F6] text-[#0B5A54] shadow-sm font-semibold' : 'text-[#4C6366]'}`}
                 >
                   注册
                 </button>
               </div>
             )}
 
-            <form onSubmit={handleAuthSubmit} className="space-y-3">
+            <form onSubmit={handleAuthSubmit} className="space-y-3.5">
               <input
                 type="text"
                 autoFocus
@@ -376,7 +376,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="用户名"
-                className="cb-input w-full h-10 px-3 text-[13.5px]"
+                className="cb-input w-full h-11 px-4 text-[15px]"
               />
               <input
                 type="password"
@@ -384,13 +384,13 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="密码"
-                className="cb-input w-full h-10 px-3 text-[13.5px]"
+                className="cb-input w-full h-11 px-4 text-[15px]"
               />
-              {error && <div className="text-[12.5px] text-[#AA303B]">{error}</div>}
+              {error && <div className="text-[13.5px] text-[#AA303B]">{error}</div>}
               <button
                 type="submit"
                 disabled={submitting || !username.trim() || password.length < 6}
-                className="w-full h-10 cb-btn-primary text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5"
+                className="w-full h-11 cb-btn-primary text-[15px] font-semibold inline-flex items-center justify-center gap-2"
               >
                 {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>{!status.initialized ? '创建并进入' : mode === 'register' ? '注册' : '登录'}</span>
@@ -402,7 +402,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 type="button"
                 disabled={submitting}
                 onClick={() => void handlePasskeyLogin()}
-                className="w-full h-9 cb-btn-secondary text-[13px] font-medium inline-flex items-center justify-center gap-1.5"
+                className="w-full h-10 cb-btn-secondary text-[14px] font-medium inline-flex items-center justify-center gap-2"
               >
                 {passkeySubmitting ? (
                   <>

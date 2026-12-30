@@ -20,6 +20,7 @@ import {
   ChevronUp,
   CloudDownload,
   Edit3,
+  FileUp,
   Gauge,
   Globe,
   GripVertical,
@@ -100,7 +101,7 @@ function SortableTagChip({
     <div
       ref={setNodeRef}
       style={style}
-      className={`inline-flex items-center rounded-lg border text-[12px] transition-colors ${
+      className={`inline-flex items-center rounded-xl border text-[13px] transition-colors ${
         selected
           ? 'cb-badge-jade font-semibold'
           : 'bg-[#F3F6F6] border-[#C4D2D0] text-[#4C6366] hover:text-[#1B2C2E] hover:border-[#A6B9B6]'
@@ -110,17 +111,17 @@ function SortableTagChip({
         {...attributes}
         {...listeners}
         title="拖拽调整该标签节点排序"
-        className="hidden sm:inline-flex pl-1.5 pr-0.5 py-1 cursor-grab active:cursor-grabbing text-[#6F8588] hover:text-[#1B2C2E] touch-none"
+        className="hidden sm:inline-flex pl-2 pr-1 py-1.5 cursor-grab active:cursor-grabbing text-[#6F8588] hover:text-[#1B2C2E] touch-none"
       >
-        <GripVertical className="w-3 h-3" />
+        <GripVertical className="w-3.5 h-3.5" />
       </span>
       <button
         type="button"
         onClick={onSelect}
-        className="px-2.5 sm:pl-0.5 py-1 inline-flex items-center gap-1"
+        className="px-3 sm:pl-0.5 py-1.5 inline-flex items-center gap-1"
       >
         <span>{tag}</span>
-        <span className="font-mono text-[11px] opacity-75">({count})</span>
+        <span className="font-mono text-[12px] opacity-75">({count})</span>
       </button>
     </div>
   );
@@ -203,6 +204,8 @@ export const NodesView: React.FC<NodesViewProps> = ({
   const [pasteText, setPasteText] = useState('');
   const [pasteTag, setPasteTag] = useState('手动输入');
   const [importing, setImporting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
 
   // Filters & Sort
   const [searchQuery, setSearchQuery] = useState('');
@@ -470,141 +473,121 @@ export const NodesView: React.FC<NodesViewProps> = ({
     .filter((n) => isIpLiteral(n.server) && Boolean(n.originalDomain?.trim()))
     .map((n) => n.id);
 
+  const handleToggleDrawerTab = (tab: 'paste' | 'subs') => {
+    if (importOpen && importTab === tab) {
+      setImportOpen(false);
+    } else {
+      setImportTab(tab);
+      setImportOpen(true);
+    }
+  };
+
+  const handleLoadImportFile = async (file: File | undefined | null) => {
+    if (!file) return;
+    const content = await file.text();
+    setPasteText(content);
+    const stem = file.name.replace(/\.(ya?ml|conf|txt)$/i, '').trim();
+    if (stem && (!pasteTag.trim() || pasteTag === '手动输入')) {
+      setPasteTag(stem);
+    }
+  };
+
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-4">
       {/* Top Collapsible Import & External Subscriptions Card */}
       <div className="cb-card overflow-hidden">
-        <div className="px-3 md:px-4 py-2.5 flex items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="px-4 py-3 flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={() => {
-                setImportTab('paste');
-                setImportOpen((v) => !v);
-              }}
-              className="h-9 md:h-8 px-3 cb-btn-primary text-[12.5px] font-medium inline-flex items-center gap-1.5"
+              onClick={() => handleToggleDrawerTab('paste')}
+              className={`h-10 px-4 text-[14px] font-semibold inline-flex items-center gap-1.5 rounded-xl transition-colors ${
+                importOpen && importTab === 'paste'
+                  ? 'cb-btn-primary'
+                  : 'cb-btn-primary'
+              }`}
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-4 h-4" />
               <span>导入节点</span>
             </button>
             <button
               type="button"
-              onClick={() => {
-                setImportTab('subs');
-                setImportOpen((v) => (importTab === 'subs' ? !v : true));
-              }}
-              className={`h-9 md:h-8 px-3 rounded-lg border text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors ${
+              onClick={() => handleToggleDrawerTab('subs')}
+              className={`h-10 px-4 rounded-xl border text-[14px] font-medium inline-flex items-center gap-1.5 transition-colors ${
                 importOpen && importTab === 'subs'
-                  ? 'cb-badge-jade'
+                  ? 'cb-badge-jade font-semibold'
                   : 'cb-btn-secondary'
               }`}
             >
-              <CloudDownload className="w-3.5 h-3.5" />
+              <CloudDownload className="w-4 h-4" />
               <span>外部订阅 ({subs.length})</span>
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setImportOpen((v) => !v)}
-            className="h-8 md:h-7 px-2 cb-btn-ghost text-[12px] inline-flex items-center gap-1 shrink-0"
-          >
-            <span>{importOpen ? '收起' : '展开'}</span>
-            {importOpen ? (
-              <ChevronUp className="w-3.5 h-3.5" />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5" />
-            )}
-          </button>
+          {importOpen && (
+            <button
+              type="button"
+              onClick={() => setImportOpen(false)}
+              className="h-9 px-3 cb-btn-ghost text-[13.5px] inline-flex items-center gap-1 shrink-0"
+            >
+              <span>收起</span>
+              <ChevronUp className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {importOpen && (
-          <div className="px-4 pb-4 pt-2 border-t border-[#C4D2D0] space-y-3 bg-[#E8EEED]/60">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="p-0.5 rounded-lg bg-[#DCE5E4] border border-[#C4D2D0] inline-flex">
-                <button
-                  type="button"
-                  onClick={() => setImportTab('paste')}
-                  className={`h-7 px-3 rounded-md text-[12px] transition-colors ${
-                    importTab === 'paste'
-                      ? 'bg-[#F3F6F6] text-[#0B5A54] font-semibold shadow-sm'
-                      : 'text-[#4C6366] hover:text-[#1B2C2E]'
-                  }`}
-                >
-                  粘贴节点 / YAML
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setImportTab('subs')}
-                  className={`h-7 px-3 rounded-md text-[12px] transition-colors ${
-                    importTab === 'subs'
-                      ? 'bg-[#F3F6F6] text-[#0B5A54] font-semibold shadow-sm'
-                      : 'text-[#4C6366] hover:text-[#1B2C2E]'
-                  }`}
-                >
-                  外部订阅源 ({subs.length})
-                </button>
-              </div>
-
-              {importTab === 'subs' && (
-                <div className="flex items-center gap-2">
-                  {subs.length > 0 && (
+          <div className="px-4 pb-4 pt-3 border-t border-[#C4D2D0] space-y-3 bg-[#E8EEED]/60">
+            {importTab === 'paste' ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[13.5px] font-semibold text-[#1B2C2E]">
+                    粘贴节点 / YAML
+                  </span>
+                  <div>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".yaml,.yml,.conf,.txt,text/yaml,application/x-yaml,text/plain"
+                      onChange={(e) => {
+                        void handleLoadImportFile(e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
                     <button
                       type="button"
-                      disabled={subBusy}
-                      onClick={async () => {
-                        setSubBusy(true);
-                        try {
-                          await onRefreshAllExternalSubs();
-                        } finally {
-                          setSubBusy(false);
-                        }
-                      }}
-                      className="h-7 px-2.5 cb-btn-secondary text-[12px] font-medium inline-flex items-center gap-1"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="h-9 px-3.5 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5"
                     >
-                      <RefreshCw
-                        className={`w-3 h-3 ${subBusy ? 'animate-spin' : ''}`}
-                      />
-                      <span>全部更新</span>
+                      <FileUp className="w-4 h-4 text-[#0F766E]" />
+                      <span>选择文件</span>
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setSubModalTarget({ open: true, sub: null })}
-                    className="h-7 px-2.5 cb-btn-primary text-[12px] font-medium inline-flex items-center gap-1"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>添加订阅</span>
-                  </button>
+                  </div>
                 </div>
-              )}
-            </div>
-
-            {importTab === 'paste' ? (
-              <div className="space-y-2.5">
                 <textarea
-                  rows={5}
+                  rows={6}
                   value={pasteText}
                   onChange={(e) => setPasteText(e.target.value)}
                   placeholder="粘贴 URI 节点链接（每行一条）、Base64 订阅内容或 Clash YAML proxies 片段..."
-                  className="w-full p-3 cb-input font-mono text-[12px] resize-y"
+                  className="w-full p-3.5 cb-input font-mono text-[13px] resize-y"
                 />
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2 flex-wrap flex-1 min-w-[200px]">
-                    <span className="text-[12px] text-[#4C6366] shrink-0">标签</span>
+                    <span className="text-[13.5px] text-[#4C6366] shrink-0">标签</span>
                     <input
                       type="text"
                       value={pasteTag}
                       onChange={(e) => setPasteTag(e.target.value)}
                       placeholder="手动输入"
-                      className="h-8 w-44 px-2.5 cb-input text-[12.5px]"
+                      className="h-9 w-48 px-3 cb-input text-[13.5px]"
                     />
-                    {existingTagList.slice(0, 5).map((t) => (
+                    {existingTagList.slice(0, 6).map((t) => (
                       <button
                         key={t}
                         type="button"
                         onClick={() => setPasteTag(t)}
-                        className="px-2 py-0.5 rounded-md bg-[#F3F6F6] border border-[#C4D2D0] text-[11.5px] text-[#4C6366] hover:text-[#0B5A54] hover:border-[#9AC4BD]"
+                        className="px-2.5 py-1 rounded-lg bg-[#F3F6F6] border border-[#C4D2D0] text-[12.5px] text-[#4C6366] hover:text-[#0B5A54] hover:border-[#9AC4BD]"
                       >
                         {t}
                       </button>
@@ -614,100 +597,140 @@ export const NodesView: React.FC<NodesViewProps> = ({
                     type="button"
                     disabled={!pasteText.trim() || importing}
                     onClick={() => void handleImportPaste()}
-                    className="h-8 px-4 cb-btn-primary text-[12.5px] font-medium"
+                    className="h-10 px-5 cb-btn-primary text-[14px] font-semibold"
                   >
                     {importing ? '解析中...' : '保存入库'}
                   </button>
                 </div>
               </div>
-            ) : subs.length === 0 ? (
-              <div className="py-5 text-center text-[12.5px] text-[#4C6366]">
-                暂无外部订阅源
-              </div>
             ) : (
-              <div className="space-y-1.5">
-                {subs.map((sub) => {
-                  const quota = formatSubscriptionUserinfo(sub.userinfo);
-                  return (
-                    <div
-                      key={sub.id}
-                      className="bg-[#F3F6F6] border border-[#C4D2D0] rounded-xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3"
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[13.5px] font-semibold text-[#1B2C2E]">
+                    外部订阅源 ({subs.length})
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {subs.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={subBusy}
+                        onClick={async () => {
+                          setSubBusy(true);
+                          try {
+                            await onRefreshAllExternalSubs();
+                          } finally {
+                            setSubBusy(false);
+                          }
+                        }}
+                        className="h-9 px-3.5 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 ${subBusy ? 'animate-spin' : ''}`}
+                        />
+                        <span>全部更新</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSubModalTarget({ open: true, sub: null })}
+                      className="h-9 px-3.5 cb-btn-primary text-[13px] font-semibold inline-flex items-center gap-1.5"
                     >
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-[13px] font-semibold text-[#1B2C2E] truncate">
-                            {sub.name}
-                          </span>
-                          <span className="px-1.5 py-0.5 rounded cb-badge-jade font-mono text-[11px] font-medium">
-                            {sub.nodeCount} 节点
-                          </span>
-                          {sub.tag && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#DCE5E4] border border-[#C4D2D0] text-[#4C6366] text-[11px]">
-                              {sub.tag}
-                            </span>
-                          )}
-                          {quota && (
-                            <span
-                              className={`px-1.5 py-0.5 rounded font-mono text-[11px] ${
-                                quota.expired
-                                  ? 'cb-badge-rose'
-                                  : 'bg-[#E8EEED] border border-[#C4D2D0] text-[#4C6366]'
-                              }`}
-                            >
-                              {quota.text}
-                            </span>
-                          )}
-                        </div>
-                        <div className="font-mono text-[11.5px] text-[#6F8588] truncate">
-                          {sub.url}
-                        </div>
-                      </div>
+                      <Plus className="w-4 h-4" />
+                      <span>添加订阅</span>
+                    </button>
+                  </div>
+                </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="font-mono text-[11.5px] text-[#6F8588] hidden sm:inline mr-1">
-                          {formatTimestamp(sub.lastUpdatedAt)}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={subBusy}
-                          title="刷新订阅"
-                          onClick={async () => {
-                            setSubBusy(true);
-                            try {
-                              await onRefreshExternalSub(sub.id);
-                            } finally {
-                              setSubBusy(false);
-                            }
-                          }}
-                          className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-[#0F766E] hover:bg-[#D4E8E5] transition-colors"
+                {subs.length === 0 ? (
+                  <div className="py-6 text-center text-[13.5px] text-[#4C6366]">
+                    暂无外部订阅源
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {subs.map((sub) => {
+                      const quota = formatSubscriptionUserinfo(sub.userinfo);
+                      return (
+                        <div
+                          key={sub.id}
+                          className="bg-[#F3F6F6] border border-[#C4D2D0] rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                         >
-                          <RefreshCw
-                            className={`w-3.5 h-3.5 ${subBusy ? 'animate-spin' : ''}`}
-                          />
-                        </button>
-                        <button
-                          type="button"
-                          title="编辑"
-                          onClick={() => setSubModalTarget({ open: true, sub })}
-                          className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-[#4C6366] hover:text-[#1B2C2E] hover:bg-[#DCE5E4]"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          title="删除"
-                          onClick={() => {
-                            setDeleteSubRemoveNodes(true);
-                            setDeletingSub(sub);
-                          }}
-                          className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-[#6F8588] hover:text-[#AA303B] hover:bg-[#F4DFE0]"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[14.5px] font-semibold text-[#1B2C2E] truncate">
+                                {sub.name}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-md cb-badge-jade font-mono text-[12px] font-medium">
+                                {sub.nodeCount} 节点
+                              </span>
+                              {sub.tag && (
+                                <span className="px-2 py-0.5 rounded-md bg-[#DCE5E4] border border-[#C4D2D0] text-[#4C6366] text-[12px]">
+                                  {sub.tag}
+                                </span>
+                              )}
+                              {quota && (
+                                <span
+                                  className={`px-2 py-0.5 rounded-md font-mono text-[12px] ${
+                                    quota.expired
+                                      ? 'cb-badge-rose'
+                                      : 'bg-[#E8EEED] border border-[#C4D2D0] text-[#4C6366]'
+                                  }`}
+                                >
+                                  {quota.text}
+                                </span>
+                              )}
+                            </div>
+                            <div className="font-mono text-[12.5px] text-[#6F8588] truncate">
+                              {sub.url}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="font-mono text-[12.5px] text-[#6F8588] hidden sm:inline mr-1">
+                              {formatTimestamp(sub.lastUpdatedAt)}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={subBusy}
+                              title="刷新订阅"
+                              onClick={async () => {
+                                setSubBusy(true);
+                                try {
+                                  await onRefreshExternalSub(sub.id);
+                                } finally {
+                                  setSubBusy(false);
+                                }
+                              }}
+                              className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#0F766E] hover:bg-[#D4E8E5] transition-colors"
+                            >
+                              <RefreshCw
+                                className={`w-4 h-4 ${subBusy ? 'animate-spin' : ''}`}
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              title="编辑"
+                              onClick={() => setSubModalTarget({ open: true, sub })}
+                              className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#4C6366] hover:text-[#1B2C2E] hover:bg-[#DCE5E4]"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              title="删除"
+                              onClick={() => {
+                                setDeleteSubRemoveNodes(true);
+                                setDeletingSub(sub);
+                              }}
+                              className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-[#6F8588] hover:text-[#AA303B] hover:bg-[#F4DFE0]"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -715,10 +738,10 @@ export const NodesView: React.FC<NodesViewProps> = ({
       </div>
 
       {/* Filter & Speedtest Toolbar */}
-      <div className="cb-card p-3 md:p-3.5 space-y-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full sm:flex-1 sm:min-w-[220px]">
-            <Search className="w-3.5 h-3.5 text-[#6F8588] absolute left-3 inset-y-0 my-auto pointer-events-none" />
+      <div className="cb-card p-4 space-y-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative w-full sm:flex-1 sm:min-w-[240px]">
+            <Search className="w-4 h-4 text-[#6F8588] absolute left-3.5 inset-y-0 my-auto pointer-events-none" />
             <input
               ref={searchRef}
               type="text"
@@ -728,15 +751,15 @@ export const NodesView: React.FC<NodesViewProps> = ({
                 setVisibleLimit(PAGE_STEP);
               }}
               placeholder="搜索节点名称、服务器地址或标签..."
-              className="w-full h-9 md:h-8 pl-8 pr-7 cb-input text-[12.5px]"
+              className="w-full h-10 pl-10 pr-8 cb-input text-[14px]"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2 inset-y-0 my-auto text-[#6F8588] hover:text-[#1B2C2E]"
+                className="absolute right-2.5 inset-y-0 my-auto text-[#6F8588] hover:text-[#1B2C2E]"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             )}
           </div>
@@ -750,9 +773,9 @@ export const NodesView: React.FC<NodesViewProps> = ({
             <button
               type="button"
               onClick={() => void onCancelSpeedtest()}
-              className="h-8 px-3 rounded-lg cb-badge-rose text-[12px] font-semibold font-mono tabular-nums inline-flex items-center gap-1.5"
+              className="h-10 px-4 rounded-xl cb-badge-rose text-[13.5px] font-semibold font-mono tabular-nums inline-flex items-center gap-1.5"
             >
-              <Square className="w-3 h-3 fill-current" />
+              <Square className="w-3.5 h-3.5 fill-current" />
               <span>
                 停止{' '}
                 {latencyProgress
@@ -769,9 +792,9 @@ export const NodesView: React.FC<NodesViewProps> = ({
                   selectedNodes.length > 0 ? selectedNodes : filteredNodes,
                 )
               }
-              className="h-8 px-3 cb-btn-secondary text-[12px] font-medium inline-flex items-center gap-1.5"
+              className="h-10 px-4 cb-btn-secondary text-[13.5px] font-medium inline-flex items-center gap-1.5"
             >
-              <Gauge className="w-3.5 h-3.5 text-[#0F766E]" />
+              <Gauge className="w-4 h-4 text-[#0F766E]" />
               <span>
                 {selectedNodes.length > 0
                   ? `测速已选 (${selectedNodes.length})`
@@ -789,45 +812,45 @@ export const NodesView: React.FC<NodesViewProps> = ({
           <button
             type="button"
             onClick={() => setNodeSort((s) => nextSortMode(s))}
-            className={`h-8 px-2.5 rounded-lg border text-[12px] font-medium inline-flex items-center gap-1 transition-colors ${
+            className={`h-10 px-3.5 rounded-xl border text-[13.5px] font-medium inline-flex items-center gap-1.5 transition-colors ${
               nodeSort !== 'default' ? 'cb-badge-jade' : 'cb-btn-secondary'
             }`}
           >
-            <ArrowUpDown className="w-3.5 h-3.5" />
+            <ArrowUpDown className="w-4 h-4" />
             <span>{sortModeLabel(nodeSort)}</span>
           </button>
         </div>
 
         {/* Protocol Pills with Counts */}
         {nodes.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setProtoFilter('全部')}
-              className={`px-2.5 py-1 rounded-lg border text-[12px] transition-colors ${
+              className={`px-3 py-1.5 rounded-xl border text-[13px] transition-colors ${
                 effectiveProto === '全部'
                   ? 'cb-badge-jade font-semibold'
                   : 'bg-[#E8EEED] border-[#C4D2D0] text-[#4C6366] hover:text-[#1B2C2E]'
               }`}
             >
-              全部 <span className="font-mono text-[11px]">({nodes.length})</span>
+              全部 <span className="font-mono text-[12px]">({nodes.length})</span>
             </button>
             {protoCounts.map(([proto, cnt]) => (
               <button
                 key={proto}
                 type="button"
                 onClick={() => setProtoFilter(proto)}
-                className={`px-2.5 py-1 rounded-lg border text-[12px] font-mono transition-colors ${
+                className={`px-3 py-1.5 rounded-xl border text-[13px] font-mono transition-colors ${
                   effectiveProto === proto
                     ? 'cb-badge-jade font-semibold'
                     : 'bg-[#E8EEED] border-[#C4D2D0] text-[#4C6366] hover:text-[#1B2C2E]'
                 }`}
               >
-                {proto} <span className="text-[11px]">({cnt})</span>
+                {proto} <span className="text-[12px]">({cnt})</span>
               </button>
             ))}
 
-            <div className="ml-auto flex items-center gap-1.5 flex-wrap">
+            <div className="ml-auto flex items-center gap-2 flex-wrap">
               {filteredNodes.length > 0 && (
                 <button
                   type="button"
@@ -840,11 +863,11 @@ export const NodesView: React.FC<NodesViewProps> = ({
                       return next;
                     })
                   }
-                  className="h-7 px-2 rounded-md text-[12px] font-medium text-[#0F766E] hover:bg-[#D4E8E5]"
+                  className="h-9 px-3 rounded-lg text-[13px] font-medium text-[#0F766E] hover:bg-[#D4E8E5]"
                 >
                   {filteredNodes.every((n) => selectedIds.has(n.id))
-                    ? '取消全选'
-                    : '全选当前'}
+                    ? `取消全选 (${filteredNodes.length})`
+                    : `全选当前 (${filteredNodes.length})`}
                 </button>
               )}
 
@@ -852,7 +875,7 @@ export const NodesView: React.FC<NodesViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowCleanTimeout(true)}
-                  className="h-7 px-2 rounded-md text-[12px] font-medium text-[#AA303B] hover:bg-[#F4DFE0]"
+                  className="h-9 px-3 rounded-lg text-[13px] font-medium text-[#AA303B] hover:bg-[#F4DFE0]"
                 >
                   清理超时 ({failedFilteredNodes.length})
                 </button>
@@ -864,9 +887,9 @@ export const NodesView: React.FC<NodesViewProps> = ({
                   onClick={() =>
                     void onConvertDomainToIp(domainNodes.map((n) => n.id))
                   }
-                  className="h-7 px-2.5 rounded-md border border-[#C4D2D0] bg-[#F3F6F6] hover:bg-[#E8EEED] text-[12px] font-medium text-[#1B2C2E] inline-flex items-center gap-1"
+                  className="h-9 px-3 rounded-xl border border-[#C4D2D0] bg-[#F3F6F6] hover:bg-[#E8EEED] text-[13px] font-medium text-[#1B2C2E] inline-flex items-center gap-1.5"
                 >
-                  <Globe className="w-3 h-3 text-[#0F766E]" />
+                  <Globe className="w-3.5 h-3.5 text-[#0F766E]" />
                   <span>转IP ({domainNodes.length})</span>
                 </button>
               )}
@@ -877,9 +900,9 @@ export const NodesView: React.FC<NodesViewProps> = ({
                   onClick={() =>
                     void onRestoreDomain(restorableNodes.map((n) => n.id))
                   }
-                  className="h-7 px-2.5 rounded-md border border-[#C4D2D0] bg-[#F3F6F6] hover:bg-[#E8EEED] text-[12px] font-medium text-[#215878] inline-flex items-center gap-1"
+                  className="h-9 px-3 rounded-xl border border-[#C4D2D0] bg-[#F3F6F6] hover:bg-[#E8EEED] text-[13px] font-medium text-[#215878] inline-flex items-center gap-1.5"
                 >
-                  <RotateCcw className="w-3 h-3" />
+                  <RotateCcw className="w-3.5 h-3.5" />
                   <span>恢复域名 ({restorableNodes.length})</span>
                 </button>
               )}
@@ -889,11 +912,11 @@ export const NodesView: React.FC<NodesViewProps> = ({
 
         {/* Draggable Tag Filter Pills */}
         {orderedTagsWithCount.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
             <button
               type="button"
               onClick={() => setTagFilter('全部')}
-              className={`px-2.5 py-1 rounded-lg border text-[12px] transition-colors ${
+              className={`px-3 py-1.5 rounded-xl border text-[13px] transition-colors ${
                 effectiveTag === '全部'
                   ? 'cb-badge-jade font-semibold'
                   : 'bg-[#E8EEED] border-[#C4D2D0] text-[#4C6366] hover:text-[#1B2C2E]'
@@ -927,18 +950,18 @@ export const NodesView: React.FC<NodesViewProps> = ({
 
       {/* Node Table */}
       {nodes.length === 0 ? (
-        <div className="cb-card p-10 text-center space-y-3">
-          <div className="text-[14px] font-semibold text-[#1B2C2E]">
+        <div className="cb-card p-12 text-center space-y-4">
+          <div className="text-[15.5px] font-semibold text-[#1B2C2E]">
             节点库为空
           </div>
-          <div className="flex items-center justify-center gap-2">
+          <div className="flex items-center justify-center gap-3">
             <button
               type="button"
               onClick={() => {
                 setImportTab('paste');
                 setImportOpen(true);
               }}
-              className="h-9 px-4 cb-btn-primary text-[13px] font-medium inline-flex items-center gap-1.5"
+              className="h-10 px-5 cb-btn-primary text-[14px] font-semibold inline-flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
               <span>导入节点</span>
@@ -946,7 +969,7 @@ export const NodesView: React.FC<NodesViewProps> = ({
             <button
               type="button"
               onClick={() => setSubModalTarget({ open: true, sub: null })}
-              className="h-9 px-4 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5"
+              className="h-10 px-5 cb-btn-secondary text-[14px] font-medium inline-flex items-center gap-1.5"
             >
               <CloudDownload className="w-4 h-4 text-[#0F766E]" />
               <span>添加外部订阅</span>
@@ -954,11 +977,11 @@ export const NodesView: React.FC<NodesViewProps> = ({
           </div>
         </div>
       ) : filteredNodes.length === 0 ? (
-        <div className="cb-card p-8 text-center text-[13px] text-[#4C6366]">
+        <div className="cb-card p-10 text-center text-[14.5px] text-[#4C6366]">
           无匹配节点
         </div>
       ) : (
-        <div className={selectedNodes.length > 0 ? 'pb-16 space-y-2' : 'space-y-2'}>
+        <div className={selectedNodes.length > 0 ? 'pb-20 space-y-2.5' : 'space-y-2.5'}>
           <NodeTable
             nodes={filteredNodes.slice(0, visibleLimit)}
             canReorder={canReorderRows}
@@ -990,18 +1013,18 @@ export const NodesView: React.FC<NodesViewProps> = ({
           />
 
           {filteredNodes.length > visibleLimit && (
-            <div className="flex items-center gap-2 pt-1">
+            <div className="flex items-center gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => setVisibleLimit((v) => v + PAGE_STEP)}
-                className="flex-1 h-9 cb-btn-secondary text-[12.5px] font-medium text-[#0F766E]"
+                className="flex-1 h-10 cb-btn-secondary text-[13.5px] font-medium text-[#0F766E]"
               >
                 加载更多（{visibleLimit} / {filteredNodes.length}）
               </button>
               <button
                 type="button"
                 onClick={() => setVisibleLimit(filteredNodes.length)}
-                className="h-9 px-4 cb-btn-secondary text-[12.5px] font-medium"
+                className="h-10 px-5 cb-btn-secondary text-[13.5px] font-medium"
               >
                 显示全部
               </button>
@@ -1012,46 +1035,58 @@ export const NodesView: React.FC<NodesViewProps> = ({
 
       {/* Sticky Bottom Batch Action Bar */}
       {selectedNodes.length > 0 && (
-        <div className="sticky bottom-2 md:bottom-3 z-20 bg-[#F3F6F6] border border-[#0F766E] shadow-lg rounded-xl px-3 md:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="sticky bottom-2 md:bottom-3 z-20 bg-[#F3F6F6] border border-[#0F766E] shadow-lg rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-3">
-            <span className="text-[13px] font-semibold text-[#1B2C2E] tabular-nums">
+            <span className="text-[14px] font-semibold text-[#1B2C2E] tabular-nums">
               已选 {selectedNodes.length} 个
             </span>
             <button
               type="button"
-              onClick={() => setSelectedIds(new Set())}
-              className="text-[12px] text-[#4C6366] hover:text-[#1B2C2E]"
+              onClick={() => {
+                setSelectedIds(new Set());
+                setConfirmBatchDelete(false);
+              }}
+              className="text-[13px] font-medium text-[#4C6366] hover:text-[#1B2C2E]"
             >
               清空
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={testingLatency}
+              onClick={() => void onTestNodes(selectedNodes)}
+              className="h-9 px-3 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1"
+            >
+              <Gauge className="w-3.5 h-3.5 text-[#0F766E]" />
+              <span>测速已选</span>
+            </button>
             <button
               type="button"
               onClick={() => void handleCopyUris(selectedNodes)}
-              className="h-7 px-2.5 cb-btn-secondary text-[12px] font-medium"
+              className="h-9 px-3 cb-btn-secondary text-[13px] font-medium"
             >
               导出 URI
             </button>
             <button
               type="button"
               onClick={() => void handleCopyYaml(selectedNodes)}
-              className="h-7 px-2.5 cb-btn-secondary text-[12px] font-medium"
+              className="h-9 px-3 cb-btn-secondary text-[13px] font-medium"
             >
               导出 YAML
             </button>
             <button
               type="button"
               onClick={() => setShowBatchTag(true)}
-              className="h-7 px-2.5 rounded-lg cb-badge-jade text-[12px] font-medium"
+              className="h-9 px-3 rounded-xl cb-badge-jade text-[13px] font-medium"
             >
               批量标签
             </button>
             <button
               type="button"
               onClick={() => setShowBatchRename(true)}
-              className="h-7 px-2.5 cb-btn-secondary text-[12px] font-medium"
+              className="h-9 px-3 cb-btn-secondary text-[13px] font-medium"
             >
               批量改名
             </button>
@@ -1059,7 +1094,7 @@ export const NodesView: React.FC<NodesViewProps> = ({
               <button
                 type="button"
                 onClick={() => void onConvertDomainToIp(selectedDomainIds)}
-                className="h-7 px-2.5 rounded-lg cb-badge-emerald text-[12px] font-medium"
+                className="h-9 px-3 rounded-xl cb-badge-emerald text-[13px] font-medium"
               >
                 转IP ({selectedDomainIds.length})
               </button>
@@ -1068,7 +1103,7 @@ export const NodesView: React.FC<NodesViewProps> = ({
               <button
                 type="button"
                 onClick={() => void onRestoreDomain(selectedRestorableIds)}
-                className="h-7 px-2.5 rounded-lg cb-badge-ice text-[12px] font-medium"
+                className="h-9 px-3 rounded-xl cb-badge-ice text-[13px] font-medium"
               >
                 恢复域名 ({selectedRestorableIds.length})
               </button>
@@ -1076,21 +1111,41 @@ export const NodesView: React.FC<NodesViewProps> = ({
             <button
               type="button"
               onClick={() => setRelayTargetNodes(selectedNodes)}
-              className="h-7 px-2.5 rounded-lg cb-badge-amber text-[12px] font-medium"
+              className="h-9 px-3 rounded-xl cb-badge-amber text-[13px] font-medium"
             >
               绑中转
             </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const ids = selectedNodes.map((n) => n.id);
-                const ok = await onDeleteNodes(ids);
-                if (ok) setSelectedIds(new Set());
-              }}
-              className="h-7 px-2.5 rounded-lg cb-badge-rose text-[12px] font-medium"
-            >
-              删除
-            </button>
+            {confirmBatchDelete ? (
+              <>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ids = selectedNodes.map((n) => n.id);
+                    setConfirmBatchDelete(false);
+                    const ok = await onDeleteNodes(ids);
+                    if (ok) setSelectedIds(new Set());
+                  }}
+                  className="h-9 px-3.5 rounded-xl bg-[#AA303B] text-white text-[13px] font-semibold"
+                >
+                  确认删除 ({selectedNodes.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmBatchDelete(false)}
+                  className="h-9 px-3 cb-btn-secondary text-[13px]"
+                >
+                  取消
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmBatchDelete(true)}
+                className="h-9 px-3 rounded-xl cb-badge-rose text-[13px] font-medium"
+              >
+                删除
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -50,8 +50,8 @@
       'Microsoft YaHei',
       system-ui,
       sans-serif;
-    font-size: 13.5px;
-    line-height: 1.48;
+    font-size: 15px;
+    line-height: 1.55;
     letter-spacing: 0.005em;
     font-kerning: normal;
     font-feature-settings: 'kern' 1, 'liga' 1;
@@ -150,7 +150,7 @@
   input[type='number'],
   select {
     font-size: 16px;
-    min-height: 36px;
+    min-height: 42px;
   }
 
   textarea {
@@ -161,14 +161,14 @@
 .cb-card {
   background-color: #f3f6f6;
   border: 1px solid #c4d2d0;
-  border-radius: 12px;
+  border-radius: 14px;
   box-shadow: 0 1px 2px rgba(27, 44, 46, 0.05);
 }
 
 .cb-panel {
   background-color: #e8eeed;
   border: 1px solid #c4d2d0;
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .cb-nav-active {
@@ -182,7 +182,7 @@
   background-color: #0f766e;
   color: #ffffff;
   border: 1px solid #0f766e;
-  border-radius: 8px;
+  border-radius: 10px;
   transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
 }
 
@@ -200,7 +200,7 @@
   background-color: #f3f6f6;
   color: #1b2c2e;
   border: 1px solid #c4d2d0;
-  border-radius: 8px;
+  border-radius: 10px;
   transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
 }
 
@@ -218,7 +218,7 @@
   background-color: transparent;
   color: #4c6366;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 10px;
   transition: background-color 140ms ease, color 140ms ease;
 }
 
@@ -230,7 +230,7 @@
 .cb-input {
   background-color: #e8eeed;
   border: 1px solid #c4d2d0;
-  border-radius: 8px;
+  border-radius: 10px;
   color: #1b2c2e;
   outline: none;
   transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;

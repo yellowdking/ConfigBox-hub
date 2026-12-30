@@ -120,7 +120,7 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
             type="button"
             disabled={saving}
             onClick={onClose}
-            className="h-8 px-3.5 cb-btn-secondary text-[13px] font-medium"
+            className="h-10 px-4 cb-btn-secondary text-[14px] font-medium"
           >
             取消
           </button>
@@ -128,16 +128,16 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
             type="submit"
             form="group-item-form"
             disabled={saving || !name.trim()}
-            className="h-8 px-4 cb-btn-primary text-[13px] font-medium"
+            className="h-10 px-5 cb-btn-primary text-[14px] font-semibold"
           >
             {saving ? '保存中...' : '保存'}
           </button>
         </>
       }
     >
-      <form id="group-item-form" onSubmit={handleSubmit} className="space-y-3.5">
+      <form id="group-item-form" onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-[12px] font-medium text-[#4C6366] mb-1">
+          <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
             名称
           </label>
           <input
@@ -146,18 +146,18 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="例如：🚀 节点选择"
-            className="cb-input w-full h-9 px-3 text-[13px]"
+            className="cb-input w-full h-10 px-3.5 text-[14px]"
           />
 
           {/* Categorized Quick Emoji Picker */}
-          <div className="mt-2 space-y-1.5">
-            <div className="flex items-center gap-1">
+          <div className="mt-2.5 space-y-2">
+            <div className="flex items-center gap-1.5">
               {EMOJI_CATEGORIES.map((cat, idx) => (
                 <button
                   key={cat.name}
                   type="button"
                   onClick={() => setEmojiCatIdx(idx)}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
+                  className={`px-2.5 py-1 rounded-lg text-[12.5px] font-medium transition-colors ${
                     emojiCatIdx === idx
                       ? 'cb-badge-jade'
                       : 'text-[#4C6366] hover:bg-[#DCE5E4]'
@@ -167,13 +167,13 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
                 </button>
               ))}
             </div>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1.5">
               {EMOJI_CATEGORIES[emojiCatIdx].emojis.map((em) => (
                 <button
                   key={em}
                   type="button"
                   onClick={() => setName((prev) => applyLeadingEmoji(prev, em))}
-                  className="w-7 h-7 rounded-md bg-[#E8EEED] border border-[#C4D2D0] hover:border-[#0F766E] text-[14px] inline-flex items-center justify-center transition-colors"
+                  className="w-8 h-8 rounded-lg bg-[#E8EEED] border border-[#C4D2D0] hover:border-[#0F766E] text-[16px] inline-flex items-center justify-center transition-colors"
                 >
                   {em}
                 </button>
@@ -182,15 +182,15 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
-            <label className="block text-[12px] font-medium text-[#4C6366] mb-1">
+            <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
               类型
             </label>
             <select
               value={type}
               onChange={(e) => setType(e.target.value)}
-              className="cb-input w-full h-9 px-2.5 text-[13px]"
+              className="cb-input w-full h-10 px-3 text-[14px]"
             >
               {GROUP_TYPES.map((gt) => (
                 <option key={gt.key} value={gt.key}>
@@ -201,13 +201,13 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
           </div>
 
           <div>
-            <label className="block text-[12px] font-medium text-[#4C6366] mb-1">
+            <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
               前置中转
             </label>
             <select
               value={dialerProxyGroup}
               onChange={(e) => setDialerProxyGroup(e.target.value)}
-              className="cb-input w-full h-9 px-2.5 text-[13px]"
+              className="cb-input w-full h-10 px-3 text-[14px]"
             >
               <option value="">无</option>
               {otherGroupNames.map((gn) => (
@@ -225,20 +225,20 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
         </div>
 
         {isProbe && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div className="sm:col-span-2">
-              <label className="block text-[12px] font-medium text-[#4C6366] mb-1">
+              <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
                 测速 URL
               </label>
               <input
                 type="text"
                 value={testUrl}
                 onChange={(e) => setTestUrl(e.target.value)}
-                className="cb-input w-full h-9 px-3 font-mono text-[12px]"
+                className="cb-input w-full h-10 px-3.5 font-mono text-[13px]"
               />
             </div>
             <div>
-              <label className="block text-[12px] font-medium text-[#4C6366] mb-1">
+              <label className="block text-[13px] font-medium text-[#4C6366] mb-1.5">
                 间隔 (秒)
               </label>
               <input
@@ -246,7 +246,7 @@ export const GroupItemModal: React.FC<GroupItemModalProps> = ({
                 min={30}
                 value={intervalText}
                 onChange={(e) => setIntervalText(e.target.value)}
-                className="cb-input w-full h-9 px-3 font-mono text-[12.5px]"
+                className="cb-input w-full h-10 px-3.5 font-mono text-[13.5px]"
               />
             </div>
           </div>

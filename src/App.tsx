@@ -39,7 +39,7 @@ import { AdminView } from './components/admin/AdminView';
 const IceJadeLogo: React.FC = () => (
   <svg
     viewBox="0 0 28 28"
-    className="w-[26px] h-[26px] shrink-0"
+    className="w-8 h-8 shrink-0"
     aria-hidden="true"
   >
     <polygon
@@ -629,7 +629,7 @@ export function App() {
 
   if (!authStatus) {
     return (
-      <div className="h-[100dvh] w-screen flex items-center justify-center text-[#4C6366] text-[13.5px] font-medium">
+      <div className="h-[100dvh] w-screen flex items-center justify-center text-[#4C6366] text-[15px] font-medium">
         加载中...
       </div>
     );
@@ -648,7 +648,7 @@ export function App() {
         />
         {toast && (
           <div
-            className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl cb-card text-[13px] font-semibold shadow-lg ${
+            className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl cb-card text-[14px] font-semibold shadow-lg ${
               toast.isError
                 ? 'border-[#E3B9BC] bg-[#F4DFE0] text-[#AA303B]'
                 : 'border-[#9AC4BD] text-[#1B2C2E]'
@@ -663,7 +663,7 @@ export function App() {
 
   if (loading || !snapshot) {
     return (
-      <div className="h-[100dvh] w-screen flex items-center justify-center text-[#4C6366] text-[13.5px] font-medium">
+      <div className="h-[100dvh] w-screen flex items-center justify-center text-[#4C6366] text-[15px] font-medium">
         加载中...
       </div>
     );
@@ -713,11 +713,11 @@ export function App() {
 
   return (
     <div className="h-[100dvh] w-screen flex flex-col text-[#1B2C2E] overflow-hidden relative">
-      {/* TopBar (52px) */}
-      <header className="h-[52px] shrink-0 px-3 md:px-4 cb-topbar flex items-center justify-between gap-2 md:gap-4 select-none z-20">
-        <div className="flex items-center gap-2 md:gap-2.5 min-w-0 flex-1">
+      {/* TopBar (60px) */}
+      <header className="h-[60px] shrink-0 px-4 md:px-6 cb-topbar flex items-center justify-between gap-3 md:gap-4 select-none z-20">
+        <div className="flex items-center gap-2.5 md:gap-3 min-w-0 flex-1">
           <IceJadeLogo />
-          <span className="hidden sm:inline text-[16.5px] font-bold text-[#1B2C2E] tracking-tight shrink-0">
+          <span className="hidden sm:inline text-[18px] font-bold text-[#1B2C2E] tracking-tight shrink-0">
             ConfigBox Hub
           </span>
           {snapshot.outputs.length > 0 && (
@@ -727,7 +727,7 @@ export function App() {
                 void runSnapshotAction(() => api.selectOutput(e.target.value))
               }
               aria-label="当前配置"
-              className="sm:ml-1 cb-input h-8 px-2 md:px-2.5 text-[13px] md:text-[12.5px] font-medium flex-1 min-w-0 sm:flex-initial sm:max-w-[240px]"
+              className="sm:ml-1 cb-input h-10 px-3 text-[14px] font-medium flex-1 min-w-0 sm:flex-initial sm:max-w-[280px]"
             >
               {snapshot.outputs.map((out) => (
                 <option key={out.id} value={out.id}>
@@ -742,26 +742,29 @@ export function App() {
           <button
             type="button"
             onClick={() => setActiveTab('outputs')}
-            className={`h-8 px-2.5 md:px-3 rounded-lg border font-mono text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
+            className={`h-10 px-3 sm:px-3.5 rounded-xl border text-[13.5px] font-medium inline-flex items-center gap-2 transition-colors ${
               snapshot.subServerRunning
                 ? 'cb-badge-emerald'
                 : 'cb-btn-secondary text-[#4C6366]'
             }`}
           >
             <span
-              className={`w-2 h-2 rounded-full ${
+              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                 snapshot.subServerRunning ? 'bg-[#136643]' : 'bg-[#6F8588]'
               }`}
             />
-            <span>SUB</span>
+            <span className="hidden sm:inline">
+              {snapshot.subServerRunning ? '订阅已开启' : '订阅已关闭'}
+            </span>
+            <span className="sm:hidden">订阅</span>
           </button>
         </div>
       </header>
 
       {/* Main Layout Below TopBar */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        {/* Desktop Left Navigation Rail (168px) */}
-        <aside className="hidden md:flex w-[168px] shrink-0 cb-sidebar px-2.5 py-3 flex-col gap-1 select-none">
+        {/* Desktop Left Navigation Rail (208px) */}
+        <aside className="hidden md:flex w-[208px] shrink-0 cb-sidebar px-3 py-4 flex-col gap-1.5 select-none">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isSelected = activeTab === item.key;
@@ -770,15 +773,15 @@ export function App() {
                 key={item.key}
                 type="button"
                 onClick={() => setActiveTab(item.key)}
-                className={`w-full h-9 px-3 rounded-lg flex items-center justify-between text-[13.5px] transition-colors ${
+                className={`w-full h-11 px-3.5 rounded-xl flex items-center justify-between text-[15px] transition-colors ${
                   isSelected
                     ? 'cb-nav-active'
                     : 'text-[#4C6366] hover:text-[#1B2C2E] hover:bg-[#DCE5E4]/75 font-medium border border-transparent'
                 }`}
               >
-                <span className="inline-flex items-center gap-2">
+                <span className="inline-flex items-center gap-2.5">
                   <Icon
-                    className={`w-4 h-4 ${
+                    className={`w-[18px] h-[18px] ${
                       isSelected ? 'text-[#0F766E]' : 'text-[#6F8588]'
                     }`}
                   />
@@ -786,8 +789,10 @@ export function App() {
                 </span>
                 {typeof item.count === 'number' && (
                   <span
-                    className={`font-mono text-[11.5px] font-semibold tabular-nums ${
-                      isSelected ? 'text-[#0B5A54]' : 'text-[#6F8588]'
+                    className={`font-mono text-[12.5px] font-semibold tabular-nums px-2 py-0.5 rounded-md ${
+                      isSelected
+                        ? 'bg-[#F3F6F6]/70 text-[#0B5A54]'
+                        : 'bg-[#DCE5E4]/80 text-[#4C6366]'
                     }`}
                   >
                     {item.count}
@@ -800,7 +805,7 @@ export function App() {
 
         {/* Right Scrollable Workspace */}
         <main className="flex-1 min-w-0 overflow-y-auto overscroll-y-contain bg-transparent">
-          <div className="max-w-[1440px] mx-auto px-3 py-3 md:px-5 md:py-4">
+          <div className="max-w-[1600px] mx-auto px-4 py-4 md:px-6 md:py-5">
             {activeTab === 'outputs' && (
               <OutputsView
                 snapshot={snapshot}
@@ -1066,7 +1071,7 @@ export function App() {
               key={item.key}
               type="button"
               onClick={() => setActiveTab(item.key)}
-              className={`h-12 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors ${
+              className={`h-14 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors ${
                 isSelected
                   ? 'cb-nav-active'
                   : 'text-[#4C6366] active:bg-[#DCE5E4]/75 font-medium border border-transparent'
@@ -1074,13 +1079,13 @@ export function App() {
             >
               <span className="relative inline-flex items-center justify-center">
                 <Icon
-                  className={`w-[18px] h-[18px] ${
+                  className={`w-5 h-5 ${
                     isSelected ? 'text-[#0F766E]' : 'text-[#6F8588]'
                   }`}
                 />
                 {typeof item.count === 'number' && (
                   <span
-                    className={`ml-1 font-mono text-[11px] font-semibold tabular-nums ${
+                    className={`ml-1 font-mono text-[11.5px] font-semibold tabular-nums ${
                       isSelected ? 'text-[#0B5A54]' : 'text-[#6F8588]'
                     }`}
                   >
@@ -1088,7 +1093,7 @@ export function App() {
                   </span>
                 )}
               </span>
-              <span className="text-[11px] leading-none">{item.label}</span>
+              <span className="text-[12px] leading-none">{item.label}</span>
             </button>
           );
         })}
@@ -1097,7 +1102,7 @@ export function App() {
       {/* File Drop Overlay */}
       {fileDragActive && (
         <div className="fixed inset-0 z-40 bg-[#0F766E]/10 backdrop-blur-[2px] border-2 border-dashed border-[#0F766E] m-3 rounded-2xl flex items-center justify-center pointer-events-none">
-          <div className="px-5 py-3 rounded-xl cb-card text-[14px] font-semibold text-[#0B5A54]">
+          <div className="px-6 py-4 rounded-xl cb-card text-[16px] font-semibold text-[#0B5A54]">
             松开导入配置或节点
           </div>
         </div>
@@ -1117,13 +1122,13 @@ export function App() {
               type="button"
               disabled={importingDrop}
               onClick={() => setDroppedFile(null)}
-              className="h-8 px-3.5 cb-btn-secondary text-[13px] font-medium"
+              className="h-10 px-4 cb-btn-secondary text-[14px] font-medium"
             >
               取消
             </button>
           }
         >
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             <button
               type="button"
               disabled={importingDrop}
@@ -1145,7 +1150,7 @@ export function App() {
                   setImportingDrop(false);
                 }
               }}
-              className="w-full h-10 cb-btn-primary text-[13px] font-medium inline-flex items-center justify-center gap-2"
+              className="w-full h-11 cb-btn-primary text-[14px] font-medium inline-flex items-center justify-center gap-2"
             >
               <FileCode2 className="w-4 h-4" />
               <span>作为模板并提取节点</span>
@@ -1169,7 +1174,7 @@ export function App() {
                   setImportingDrop(false);
                 }
               }}
-              className="w-full h-10 cb-btn-secondary text-[13px] font-medium inline-flex items-center justify-center gap-2"
+              className="w-full h-11 cb-btn-secondary text-[14px] font-medium inline-flex items-center justify-center gap-2"
             >
               <Globe className="w-4 h-4 text-[#0F766E]" />
               <span>仅提取节点</span>
@@ -1181,7 +1186,7 @@ export function App() {
       {/* Bottom-Right Toast */}
       {toast && (
         <div
-          className={`fixed bottom-[72px] left-3 right-3 md:bottom-5 md:left-auto md:right-5 z-50 px-4 py-2.5 rounded-xl cb-card text-[13px] font-semibold transition-all flex items-center justify-between md:justify-start gap-3 shadow-lg ${
+          className={`fixed bottom-[76px] left-4 right-4 md:bottom-6 md:left-auto md:right-6 z-50 px-4 py-3 rounded-xl cb-card text-[14px] font-semibold transition-all flex items-center justify-between md:justify-start gap-3 shadow-lg ${
             toast.isError
               ? 'border-[#E3B9BC] bg-[#F4DFE0] text-[#AA303B]'
               : 'border-[#9AC4BD] text-[#1B2C2E]'
@@ -1196,7 +1201,7 @@ export function App() {
                 setToast(null);
                 if (fn) void fn();
               }}
-              className="px-2.5 py-0.5 rounded-lg cb-badge-jade text-[12px] font-semibold transition-colors"
+              className="px-3 py-1 rounded-lg cb-badge-jade text-[13px] font-semibold transition-colors"
             >
               撤销
             </button>
