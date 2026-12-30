@@ -7,9 +7,9 @@ import type { AuthStatus } from '../../types';
 
 const LogoMark: React.FC = () => (
   <svg viewBox="0 0 28 28" className="w-8 h-8 shrink-0" aria-hidden="true">
-    <polygon points="14,2 25,8.2 14,14.4 3,8.2" fill="#CCFBF1" stroke="#0D9488" strokeWidth="1.2" strokeLinejoin="round" />
-    <polygon points="3,8.2 14,14.4 14,26 3,19.8" fill="#5EEAD4" stroke="#0D9488" strokeWidth="1.2" strokeLinejoin="round" />
-    <polygon points="25,8.2 14,14.4 14,26 25,19.8" fill="#0D9488" stroke="#0F766E" strokeWidth="1.2" strokeLinejoin="round" />
+    <polygon points="14,2 25,8.2 14,14.4 3,8.2" fill="#E0E7FF" stroke="#4F46E5" strokeWidth="1.2" strokeLinejoin="round" />
+    <polygon points="3,8.2 14,14.4 14,26 3,19.8" fill="#818CF8" stroke="#4F46E5" strokeWidth="1.2" strokeLinejoin="round" />
+    <polygon points="25,8.2 14,14.4 14,26 25,19.8" fill="#312E81" stroke="#3730A3" strokeWidth="1.2" strokeLinejoin="round" />
   </svg>
 );
 
@@ -185,7 +185,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
   if (pendingRecoveryKey) {
     return (
       <div className="min-h-[100dvh] w-screen flex items-center justify-center p-4">
-        <div className="cb-card cb-card-glow w-full max-w-[440px] p-7 space-y-5">
+        <div className="cb-motion-enter-zoom cb-card cb-card-glow w-full max-w-[440px] p-7 space-y-5">
           <div className="flex items-center gap-3">
             <LogoMark />
             <h1 className="text-[20px] font-bold text-ink">保存恢复密钥</h1>
@@ -206,7 +206,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               type="checkbox"
               checked={savedConfirmed}
               onChange={(e) => setSavedConfirmed(e.target.checked)}
-              className="w-[18px] h-[18px] accent-[#0d9488]"
+              className="w-[18px] h-[18px] accent-[#4f46e5]"
             />
             <span>已保存恢复密钥</span>
           </label>
@@ -228,7 +228,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
   return (
     <div className="min-h-[100dvh] w-screen flex items-center justify-center p-4">
-      <div className="cb-card cb-card-glow w-full max-w-[420px] p-7 space-y-5">
+      <div className="cb-motion-enter-zoom cb-card cb-card-glow w-full max-w-[420px] p-7 space-y-5">
         <div className="flex items-center gap-3">
           <LogoMark />
           <div className="text-[20px] font-bold text-ink tracking-tight">

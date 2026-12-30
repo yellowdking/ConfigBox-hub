@@ -21,6 +21,7 @@ import type {
 } from '../../types';
 import { getSubscriptionOrigin } from '../../platform';
 import { copyToClipboard } from '../../utils/clipboard';
+import { AnimatedSwitch } from '../common/Motion';
 import { CloneOutputModal } from './CloneOutputModal';
 import { ConfigWorkbench } from './ConfigWorkbench';
 import {
@@ -180,25 +181,26 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
     return `全部 (${count})`;
   };
 
-  if (workbenchState) {
-    return (
-      <ConfigWorkbench
-        initial={workbenchState.output}
-        initialStep={workbenchState.step}
-        snapshot={snapshot}
-        latencies={latencies}
-        onSave={(out, isCreate) =>
-          isCreate ? onCreateOutput(out) : onUpdateOutput(out)
-        }
-        onOpenClashImport={onOpenClashImport}
-        onClose={() => setWorkbenchState(null)}
-        onNotify={onNotify}
-      />
-    );
-  }
-
   return (
-    <div className="space-y-4">
+    <AnimatedSwitch
+      viewKey={workbenchState ? `wb-${workbenchState.output?.id ?? 'new'}` : 'list'}
+      mode="zoom"
+    >
+      {workbenchState ? (
+        <ConfigWorkbench
+          initial={workbenchState.output}
+          initialStep={workbenchState.step}
+          snapshot={snapshot}
+          latencies={latencies}
+          onSave={(out, isCreate) =>
+            isCreate ? onCreateOutput(out) : onUpdateOutput(out)
+          }
+          onOpenClashImport={onOpenClashImport}
+          onClose={() => setWorkbenchState(null)}
+          onNotify={onNotify}
+        />
+      ) : (
+        <div className="space-y-4">
       {/* Top Subscription Service Bar */}
       <div className="cb-card p-4 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0 flex-1">
@@ -343,7 +345,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
                     title={isActive ? '当前激活配置' : '设为当前配置'}
                     className={`w-3.5 h-3.5 rounded-full shrink-0 transition-all ${
                       isActive
-                        ? 'bg-accent ring-4 ring-accentSoft shadow-[0_0_10px_rgba(13,148,136,0.45)]'
+                        ? 'bg-accent ring-4 ring-accentSoft shadow-[0_0_10px_rgba(99,102,241,0.45)]'
                         : 'bg-lineStrong hover:bg-accent/70 cursor-pointer'
                     }`}
                   />
@@ -629,6 +631,8 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
           onClose={() => setImportOpen(false)}
         />
       )}
-    </div>
+        </div>
+      )}
+    </AnimatedSwitch>
   );
 };

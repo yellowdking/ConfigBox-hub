@@ -536,7 +536,8 @@ export const NodesView: React.FC<NodesViewProps> = ({
           )}
         </div>
 
-        {importOpen && (
+        <div className="cb-collapse-grid" data-open={importOpen ? 'true' : 'false'}>
+          <div className="cb-collapse-inner">
           <div className="px-4 pb-4 pt-3 border-t border-line space-y-3 bg-panel">
             {importTab === 'paste' ? (
               <div className="space-y-3">
@@ -734,7 +735,8 @@ export const NodesView: React.FC<NodesViewProps> = ({
               </div>
             )}
           </div>
-        )}
+          </div>
+        </div>
       </div>
 
       {/* Filter & Speedtest Toolbar */}
@@ -1035,7 +1037,7 @@ export const NodesView: React.FC<NodesViewProps> = ({
 
       {/* Sticky Bottom Batch Action Bar */}
       {selectedNodes.length > 0 && (
-        <div className="sticky bottom-2 md:bottom-4 z-20 cb-popover border-accent/40 px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="cb-toast-in sticky bottom-2 md:bottom-4 z-20 cb-popover border-accent/40 px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-3">
             <span className="text-[14px] font-semibold text-ink tabular-nums">
               已选 {selectedNodes.length} 个
@@ -1262,7 +1264,7 @@ export const NodesView: React.FC<NodesViewProps> = ({
                 type="checkbox"
                 checked={deleteSubRemoveNodes}
                 onChange={(e) => setDeleteSubRemoveNodes(e.target.checked)}
-                className="accent-[#0d9488]"
+                className="accent-[#4f46e5]"
               />
             </label>
           </div>

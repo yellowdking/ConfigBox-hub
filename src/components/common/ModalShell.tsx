@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 
 export interface ModalShellProps {
@@ -20,26 +20,47 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   children,
   footer,
 }) => {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => setVisible(true));
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
+
+  const triggerClose = useCallback(() => {
+    if (disabled) return;
+    setVisible(false);
+    window.setTimeout(() => {
+      onClose();
+    }, 150);
+  }, [disabled, onClose]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !disabled) {
         e.preventDefault();
-        onClose();
+        triggerClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, disabled]);
+  }, [triggerClose, disabled]);
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/35 dark:bg-black/70 backdrop-blur-sm p-0 sm:p-4"
+      className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/35 dark:bg-black/70 backdrop-blur-sm p-0 sm:p-4 transition-opacity duration-200 ${
+        visible ? 'opacity-100' : 'opacity-0'
+      }`}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !disabled) onClose();
+        if (e.target === e.currentTarget && !disabled) triggerClose();
       }}
     >
       <div
-        className={`w-full ${maxWidthClass} cb-popover rounded-b-none sm:rounded-[24px] rounded-t-[24px] flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden`}
+        className={`w-full ${maxWidthClass} cb-popover rounded-b-none sm:rounded-[24px] rounded-t-[24px] flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden transition-all duration-200 ease-out ${
+          visible
+            ? 'opacity-100 translate-y-0 scale-100'
+            : 'opacity-0 translate-y-3 sm:translate-y-2 sm:scale-[0.97]'
+        }`}
       >
         <div className="px-5 sm:px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
@@ -55,7 +76,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
           <button
             type="button"
             disabled={disabled}
-            onClick={onClose}
+            onClick={triggerClose}
             aria-label="关闭"
             className="h-9 w-9 rounded-full inline-flex items-center justify-center text-muted hover:text-ink hover:bg-hover shrink-0 transition-colors"
           >

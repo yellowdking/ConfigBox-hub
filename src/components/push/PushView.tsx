@@ -193,7 +193,7 @@ export const PushView: React.FC<PushViewProps> = ({
                   disabled={!canSend}
                   checked={includeNodes}
                   onChange={(e) => setIncludeNodes(e.target.checked)}
-                  className="w-[18px] h-[18px] accent-[#0d9488]"
+                  className="w-[18px] h-[18px] accent-[#4f46e5]"
                 />
                 <span>同时包含节点</span>
               </label>
@@ -247,7 +247,7 @@ export const PushView: React.FC<PushViewProps> = ({
                         type="checkbox"
                         checked={selectedNodeIds.has(node.id)}
                         onChange={() => toggleNode(node.id)}
-                        className="w-[18px] h-[18px] accent-[#0d9488] shrink-0"
+                        className="w-[18px] h-[18px] accent-[#4f46e5] shrink-0"
                       />
                       <span className="truncate flex-1">{node.name}</span>
                       <span className="text-[12px] font-mono text-subtle shrink-0">

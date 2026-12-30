@@ -304,7 +304,7 @@ export function SpeedtestSettingsPopover({
       </button>
 
       {open && (
-        <div className="fixed inset-x-4 bottom-[80px] sm:inset-auto sm:absolute sm:right-0 sm:top-12 z-40 sm:w-80 max-h-[75dvh] overflow-y-auto cb-popover p-4 space-y-3.5">
+        <div className="cb-popover-in fixed inset-x-4 bottom-[80px] sm:inset-auto sm:absolute sm:right-0 sm:top-12 z-40 sm:w-80 max-h-[75dvh] overflow-y-auto cb-popover p-4 space-y-3.5">
           <div className="space-y-1.5">
             <div
               className={`text-[13px] font-medium ${

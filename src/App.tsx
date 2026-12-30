@@ -31,6 +31,7 @@ import type {
   WorkspaceSnapshot,
 } from './types';
 import { ModalShell } from './components/common/ModalShell';
+import { AnimatedSwitch } from './components/common/Motion';
 import { OutputsView } from './components/outputs/OutputsView';
 import { NodesView } from './components/nodes/NodesView';
 import { AuthView } from './components/auth/AuthView';
@@ -46,22 +47,22 @@ const IceJadeLogo: React.FC = () => (
   >
     <polygon
       points="14,2 25,8.2 14,14.4 3,8.2"
-      fill="#CCFBF1"
-      stroke="#0D9488"
+      fill="#E0E7FF"
+      stroke="#4F46E5"
       strokeWidth="1.2"
       strokeLinejoin="round"
     />
     <polygon
       points="3,8.2 14,14.4 14,26 3,19.8"
-      fill="#5EEAD4"
-      stroke="#0D9488"
+      fill="#818CF8"
+      stroke="#4F46E5"
       strokeWidth="1.2"
       strokeLinejoin="round"
     />
     <polygon
       points="25,8.2 14,14.4 14,26 25,19.8"
-      fill="#0D9488"
-      stroke="#0F766E"
+      fill="#312E81"
+      stroke="#3730A3"
       strokeWidth="1.2"
       strokeLinejoin="round"
     />
@@ -169,7 +170,7 @@ export function App() {
         // ignore
       }
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', next ? '#0b0b0f' : '#f4f5f8');
+      if (meta) meta.setAttribute('content', next ? '#07070b' : '#eef1f7');
       return next;
     });
   }, []);
@@ -692,7 +693,7 @@ export function App() {
         />
         {toast && (
           <div
-            className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl cb-popover text-[14px] font-semibold ${
+            className={`cb-toast-in fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl cb-popover text-[14px] font-semibold ${
               toast.isError
                 ? 'border-rose-400/40 text-danger'
                 : 'text-ink'
@@ -874,7 +875,8 @@ export function App() {
         {/* Right Scrollable Workspace */}
         <main className="flex-1 min-w-0 overflow-y-auto overscroll-y-contain bg-transparent">
           <div className="max-w-[1600px] mx-auto px-4 py-4 md:px-6 md:py-5">
-            {activeTab === 'outputs' && (
+            <AnimatedSwitch viewKey={activeTab} mode="fade">
+              {activeTab === 'outputs' && (
               <OutputsView
                 snapshot={snapshot}
                 latencies={latencies}
@@ -1120,6 +1122,7 @@ export function App() {
                 onNotify={notify}
               />
             )}
+            </AnimatedSwitch>
           </div>
         </main>
       </div>
@@ -1254,7 +1257,7 @@ export function App() {
       {/* Bottom-Right Toast */}
       {toast && (
         <div
-          className={`fixed bottom-[76px] left-4 right-4 md:bottom-6 md:left-auto md:right-6 z-50 px-4 py-3 rounded-2xl cb-popover text-[14px] font-semibold transition-all flex items-center justify-between md:justify-start gap-3 ${
+          className={`cb-toast-in fixed bottom-[76px] left-4 right-4 md:bottom-6 md:left-auto md:right-6 z-50 px-4 py-3 rounded-2xl cb-popover text-[14px] font-semibold transition-all flex items-center justify-between md:justify-start gap-3 ${
             toast.isError
               ? 'border-rose-400/40 text-danger'
               : 'text-ink'

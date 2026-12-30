@@ -20,6 +20,7 @@ import {
 import { getSubscriptionOrigin } from '../../platform';
 import { copyToClipboard } from '../../utils/clipboard';
 import { ModalShell } from '../common/ModalShell';
+import { AnimatedSwitch, type MotionMode } from '../common/Motion';
 import { GroupItemModal } from '../groups/GroupItemModal';
 import {
   CustomRulesModal,
@@ -165,6 +166,15 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
 }) => {
   const isCreate = !initial;
   const [step, setStep] = useState<0 | 1 | 2 | 3>(initialStep);
+  const [stepMode, setStepMode] = useState<MotionMode>('fade');
+  const goToStep = (next: 0 | 1 | 2 | 3) => {
+    setStep((cur) => {
+      if (next !== cur) {
+        setStepMode(next > cur ? 'forward' : 'backward');
+      }
+      return next;
+    });
+  };
   const [draftId] = useState(() => initial?.id ?? shortId());
   const [createdSaved, setCreatedSaved] = useState(!isCreate);
 
@@ -718,7 +728,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
                 <button
                   key={item.idx}
                   type="button"
-                  onClick={() => setStep(item.idx)}
+                  onClick={() => goToStep(item.idx)}
                   className={`cb-pill-tab px-3.5 py-1.5 text-[13.5px] whitespace-nowrap ${
                     active ? 'cb-pill-tab-active' : ''
                   }`}
@@ -776,107 +786,113 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
       </div>
 
       {/* Active Step Body */}
-      {step === 0 && (
-        <StepGroupsPanel
-          templates={snapshot.templates}
-          poolGroups={poolGroups}
-          selectedGroups={selectedGroups}
-          selectedGroupNames={selectedGroupNames}
-          groupSourceFilter={groupSourceFilter}
-          groupSearch={groupSearch}
-          customRuleCount={customRules.length}
-          mobilePane={step0MobilePane}
-          onChangeMobilePane={setStep0MobilePane}
-          onChangeSourceFilter={setGroupSourceFilter}
-          onChangeSearch={setGroupSearch}
-          onSelectAllFromFilter={handleSelectAllFromFilter}
-          onOpenCustomRules={() => setCustomRulesOpen(true)}
-          onAddGroup={() => setEditingGroup({ group: null, isNew: true })}
-          onEditGroup={(g) => setEditingGroup({ group: g, isNew: false })}
-          onTogglePoolGroup={togglePoolGroup}
-          onRemoveGroup={removeSelectedGroup}
-          onClearSelected={() => {
-            setSelectedGroups([]);
-            setExtraRules((prev) => prev.filter((r) => isCustomRule(r)));
-          }}
-          onReorderSelected={setSelectedGroups}
-        />
-      )}
+      <AnimatedSwitch
+        viewKey={step}
+        mode={stepMode}
+        className="flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
+        {step === 0 && (
+          <StepGroupsPanel
+            templates={snapshot.templates}
+            poolGroups={poolGroups}
+            selectedGroups={selectedGroups}
+            selectedGroupNames={selectedGroupNames}
+            groupSourceFilter={groupSourceFilter}
+            groupSearch={groupSearch}
+            customRuleCount={customRules.length}
+            mobilePane={step0MobilePane}
+            onChangeMobilePane={setStep0MobilePane}
+            onChangeSourceFilter={setGroupSourceFilter}
+            onChangeSearch={setGroupSearch}
+            onSelectAllFromFilter={handleSelectAllFromFilter}
+            onOpenCustomRules={() => setCustomRulesOpen(true)}
+            onAddGroup={() => setEditingGroup({ group: null, isNew: true })}
+            onEditGroup={(g) => setEditingGroup({ group: g, isNew: false })}
+            onTogglePoolGroup={togglePoolGroup}
+            onRemoveGroup={removeSelectedGroup}
+            onClearSelected={() => {
+              setSelectedGroups([]);
+              setExtraRules((prev) => prev.filter((r) => isCustomRule(r)));
+            }}
+            onReorderSelected={setSelectedGroups}
+          />
+        )}
 
-      {step === 1 && (
-        <StepNodesPanel
-          allNodes={snapshot.nodes}
-          eligibleNodes={eligibleNodes}
-          latencies={latencies}
-          mode={nodeSelectionMode}
-          selectedTags={selectedTags}
-          selectedNodeIds={selectedNodeIds}
-          onChangeMode={setNodeSelectionMode}
-          onChangeSelectedTags={setSelectedTags}
-          onChangeSelectedNodeIds={setSelectedNodeIds}
-        />
-      )}
+        {step === 1 && (
+          <StepNodesPanel
+            allNodes={snapshot.nodes}
+            eligibleNodes={eligibleNodes}
+            latencies={latencies}
+            mode={nodeSelectionMode}
+            selectedTags={selectedTags}
+            selectedNodeIds={selectedNodeIds}
+            onChangeMode={setNodeSelectionMode}
+            onChangeSelectedTags={setSelectedTags}
+            onChangeSelectedNodeIds={setSelectedNodeIds}
+          />
+        )}
 
-      {step === 2 && (
-        <StepAssignBoard
-          selectedGroups={selectedGroups}
-          selectedNodes={eligibleNodes}
-          onChangeGroups={setSelectedGroups}
-          onRemoveGroup={removeSelectedGroup}
-          onEditGroup={(g) => setEditingGroup({ group: g, isNew: false })}
-          onAddGroup={() => setEditingGroup({ group: null, isNew: true })}
-          onNotify={onNotify}
-        />
-      )}
+        {step === 2 && (
+          <StepAssignBoard
+            selectedGroups={selectedGroups}
+            selectedNodes={eligibleNodes}
+            onChangeGroups={setSelectedGroups}
+            onRemoveGroup={removeSelectedGroup}
+            onEditGroup={(g) => setEditingGroup({ group: g, isNew: false })}
+            onAddGroup={() => setEditingGroup({ group: null, isNew: true })}
+            onNotify={onNotify}
+          />
+        )}
 
-      {step === 3 && (
-        <StepFinalPanel
-          name={name}
-          alias={alias}
-          draftId={draftId}
-          groupCount={selectedGroups.length}
-          nodeCount={eligibleNodes.length}
-          effectiveRuleCount={effectiveRuleCount}
-          customRuleCount={customRules.length}
-          overrideBaseYaml={overrideBaseYaml}
-          previewYaml={previewYaml}
-          previewLoading={previewLoading}
-          previewError={previewError}
-          saving={saving}
-          onChangeName={setName}
-          onChangeAlias={setAlias}
-          onChangeOverrideBaseYaml={setOverrideBaseYaml}
-          onOpenCustomRules={() => setCustomRulesOpen(true)}
-          onSave={() => void persistDraft(false)}
-          onCopySubUrl={() => void handleCopySubUrl()}
-          onOpenQr={() => {
-            void (async () => {
-              if (!createdSaved || isDirty) {
-                const ok = await persistDraft(false);
-                if (!ok) return;
-              }
-              setQrOpen(true);
-            })();
-          }}
-          onOpenClash={() => void handleOpenClash()}
-          onDownloadYaml={handleDownloadYaml}
-          onRefreshPreview={() => void refreshLivePreview()}
-          onCopyYaml={() => {
-            void copyToClipboard(previewYaml)
-              .then(() => onNotify('YAML 已复制'))
-              .catch(() => onNotify('复制失败', true));
-          }}
-        />
-      )}
+        {step === 3 && (
+          <StepFinalPanel
+            name={name}
+            alias={alias}
+            draftId={draftId}
+            groupCount={selectedGroups.length}
+            nodeCount={eligibleNodes.length}
+            effectiveRuleCount={effectiveRuleCount}
+            customRuleCount={customRules.length}
+            overrideBaseYaml={overrideBaseYaml}
+            previewYaml={previewYaml}
+            previewLoading={previewLoading}
+            previewError={previewError}
+            saving={saving}
+            onChangeName={setName}
+            onChangeAlias={setAlias}
+            onChangeOverrideBaseYaml={setOverrideBaseYaml}
+            onOpenCustomRules={() => setCustomRulesOpen(true)}
+            onSave={() => void persistDraft(false)}
+            onCopySubUrl={() => void handleCopySubUrl()}
+            onOpenQr={() => {
+              void (async () => {
+                if (!createdSaved || isDirty) {
+                  const ok = await persistDraft(false);
+                  if (!ok) return;
+                }
+                setQrOpen(true);
+              })();
+            }}
+            onOpenClash={() => void handleOpenClash()}
+            onDownloadYaml={handleDownloadYaml}
+            onRefreshPreview={() => void refreshLivePreview()}
+            onCopyYaml={() => {
+              void copyToClipboard(previewYaml)
+                .then(() => onNotify('YAML 已复制'))
+                .catch(() => onNotify('复制失败', true));
+            }}
+          />
+        )}
+      </AnimatedSwitch>
 
       {/* Footer Step Navigation */}
       <div className="min-h-[58px] shrink-0 px-4 md:px-5 py-2.5 bg-surface border-t border-line flex items-center justify-between gap-3 safe-pb">
         <button
           type="button"
           disabled={step === 0}
-          onClick={() =>
-            setStep((s) => (s > 0 ? ((s - 1) as 0 | 1 | 2 | 3) : s))
-          }
+          onClick={() => {
+            if (step > 0) goToStep((step - 1) as 0 | 1 | 2 | 3);
+          }}
           className="h-10 px-4 cb-btn-secondary text-[14px] font-medium inline-flex items-center gap-1.5 disabled:opacity-40"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -887,9 +903,9 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
           {step < 3 ? (
             <button
               type="button"
-              onClick={() =>
-                setStep((s) => (s < 3 ? ((s + 1) as 0 | 1 | 2 | 3) : s))
-              }
+              onClick={() => {
+                if (step < 3) goToStep((step + 1) as 0 | 1 | 2 | 3);
+              }}
               className="h-10 px-5 cb-btn-primary text-[14px] font-semibold inline-flex items-center gap-1.5"
             >
               <span>下一步</span>
