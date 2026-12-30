@@ -393,7 +393,7 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
                   type="checkbox"
                   checked={alsoTpl}
                   onChange={(e) => setAlsoTpl(e.target.checked)}
-                  className="w-[18px] h-[18px] accent-[#4f46e5]"
+                  className="w-[18px] h-[18px] accent-[#f59e0b]"
                 />
                 <span>提取为模板</span>
               </label>
@@ -402,7 +402,7 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
                   type="checkbox"
                   checked={alsoOutput}
                   onChange={(e) => setAlsoOutput(e.target.checked)}
-                  className="w-[18px] h-[18px] accent-[#4f46e5]"
+                  className="w-[18px] h-[18px] accent-[#f59e0b]"
                 />
                 <span>创建输出订阅</span>
               </label>
@@ -507,7 +507,7 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
                   type="checkbox"
                   checked={alsoNodes}
                   onChange={(e) => setAlsoNodes(e.target.checked)}
-                  className="w-[18px] h-[18px] accent-[#4f46e5]"
+                  className="w-[18px] h-[18px] accent-[#f59e0b]"
                 />
                 <span>提取节点到节点库</span>
               </label>
@@ -516,7 +516,7 @@ export const ImportClashModal: React.FC<ImportClashModalProps> = ({
                   type="checkbox"
                   checked={alsoYamlOutput}
                   onChange={(e) => setAlsoYamlOutput(e.target.checked)}
-                  className="w-[18px] h-[18px] accent-[#4f46e5]"
+                  className="w-[18px] h-[18px] accent-[#f59e0b]"
                 />
                 <span>创建输出订阅</span>
               </label>

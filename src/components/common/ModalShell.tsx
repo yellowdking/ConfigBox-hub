@@ -32,7 +32,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     setVisible(false);
     window.setTimeout(() => {
       onClose();
-    }, 150);
+    }, 240);
   }, [disabled, onClose]);
 
   useEffect(() => {
@@ -48,7 +48,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/35 dark:bg-black/70 backdrop-blur-sm p-0 sm:p-4 transition-opacity duration-200 ${
+      className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/35 dark:bg-black/72 backdrop-blur-sm p-0 sm:p-4 transition-opacity duration-300 ease-out ${
         visible ? 'opacity-100' : 'opacity-0'
       }`}
       onMouseDown={(e) => {
@@ -56,10 +56,10 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       }}
     >
       <div
-        className={`w-full ${maxWidthClass} cb-popover rounded-b-none sm:rounded-[24px] rounded-t-[24px] flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden transition-all duration-200 ease-out ${
+        className={`w-full ${maxWidthClass} cb-popover rounded-b-none sm:rounded-[24px] rounded-t-[24px] flex flex-col max-h-[92dvh] sm:max-h-[90vh] overflow-hidden transition-all duration-300 ease-out ${
           visible
             ? 'opacity-100 translate-y-0 scale-100'
-            : 'opacity-0 translate-y-3 sm:translate-y-2 sm:scale-[0.97]'
+            : 'opacity-0 translate-y-5 sm:translate-y-4 sm:scale-[0.94]'
         }`}
       >
         <div className="px-5 sm:px-6 py-4 border-b border-line flex items-center justify-between gap-3 shrink-0">

@@ -170,7 +170,7 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
                               : [...selectedTags, tag],
                           )
                         }
-                        className="w-[18px] h-[18px] accent-[#4f46e5] shrink-0"
+                        className="w-[18px] h-[18px] accent-[#f59e0b] shrink-0"
                       />
                       <span className="truncate">{tag}</span>
                     </span>
@@ -328,7 +328,7 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
                           type="checkbox"
                           checked={checked}
                           onChange={toggleNode}
-                          className="w-[18px] h-[18px] accent-[#4f46e5] shrink-0"
+                          className="w-[18px] h-[18px] accent-[#f59e0b] shrink-0"
                         />
                         <span className="px-2 py-0.5 rounded-md bg-soft font-mono text-[11.5px] font-semibold text-muted uppercase shrink-0">
                           {n.type}
@@ -356,7 +356,7 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
                         type="checkbox"
                         checked={checked}
                         onChange={toggleNode}
-                        className="w-[18px] h-[18px] accent-[#4f46e5]"
+                        className="w-[18px] h-[18px] accent-[#f59e0b]"
                       />
                       <span className="px-2 py-0.5 rounded-md bg-soft text-center font-mono text-[11.5px] font-semibold text-muted uppercase truncate">
                         {n.type}

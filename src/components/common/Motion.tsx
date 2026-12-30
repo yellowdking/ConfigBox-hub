@@ -9,8 +9,8 @@ export interface AnimatedSwitchProps {
   children: React.ReactNode;
 }
 
-const EXIT_MS = 145;
-const ENTER_MS = 280;
+const EXIT_MS = 230;
+const ENTER_MS = 460;
 
 export const AnimatedSwitch: React.FC<AnimatedSwitchProps> = ({
   viewKey,

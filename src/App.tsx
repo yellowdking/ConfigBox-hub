@@ -47,22 +47,22 @@ const IceJadeLogo: React.FC = () => (
   >
     <polygon
       points="14,2 25,8.2 14,14.4 3,8.2"
-      fill="#E0E7FF"
-      stroke="#4F46E5"
+      fill="#FEF3C7"
+      stroke="#D97706"
       strokeWidth="1.2"
       strokeLinejoin="round"
     />
     <polygon
       points="3,8.2 14,14.4 14,26 3,19.8"
-      fill="#818CF8"
-      stroke="#4F46E5"
+      fill="#F59E0B"
+      stroke="#D97706"
       strokeWidth="1.2"
       strokeLinejoin="round"
     />
     <polygon
       points="25,8.2 14,14.4 14,26 25,19.8"
-      fill="#312E81"
-      stroke="#3730A3"
+      fill="#18181B"
+      stroke="#27272A"
       strokeWidth="1.2"
       strokeLinejoin="round"
     />
@@ -170,7 +170,7 @@ export function App() {
         // ignore
       }
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', next ? '#07070b' : '#eef1f7');
+      if (meta) meta.setAttribute('content', next ? '#09090b' : '#f5f5f7');
       return next;
     });
   }, []);
