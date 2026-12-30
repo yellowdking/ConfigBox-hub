@@ -3045,17 +3045,12 @@ pub fn default_starter_templates() -> Vec<ConfigTemplate> {
 
 pub fn default_workspace_data() -> WorkspaceData {
     let now = now_millis();
-    let templates = default_starter_templates();
-    let default_tpl_id = templates
-        .first()
-        .map(|t| t.id.clone())
-        .unwrap_or_default();
 
     let default_output = OutputSubscription {
         id: new_short_id(),
         name: "主力订阅".to_string(),
         alias: "main".to_string(),
-        template_id: default_tpl_id,
+        template_id: String::new(),
         node_selection_mode: NodeSelectionMode::All,
         selected_tags: Vec::new(),
         selected_node_ids: Vec::new(),
@@ -3071,7 +3066,7 @@ pub fn default_workspace_data() -> WorkspaceData {
         schema_version: 2,
         nodes: Vec::new(),
         external_subscriptions: Vec::new(),
-        templates,
+        templates: Vec::new(),
         outputs: vec![default_output],
     }
 }
@@ -3288,10 +3283,11 @@ pub fn compile_output_subscription_with_templates(
     templates: &[ConfigTemplate],
     global_nodes: &[ProxyNode],
 ) -> String {
-    let primary = templates
-        .iter()
-        .find(|t| t.id == output.template_id)
-        .or_else(|| templates.first());
+    let primary = if output.template_id.trim().is_empty() {
+        None
+    } else {
+        templates.iter().find(|t| t.id == output.template_id)
+    };
     compile_output_subscription_inner(output, primary, templates, global_nodes)
 }
 
@@ -5406,7 +5402,7 @@ rules:
     #[test]
     fn v2_template_expansion_board_group_relay_and_v1_migration() {
         let mut ws = default_workspace_data();
-        assert!(ws.templates.len() >= 2);
+        assert!(ws.templates.is_empty());
         assert_eq!(ws.outputs.len(), 1);
 
         let raw_nodes = "ss://YWVzLTEyOC1nY206cGFzc3dvcmQ=@198.51.100.10:8388#香港专线01\n\
@@ -5421,7 +5417,7 @@ rules:
         let mut out = ws.outputs[0].clone();
         out.node_selection_mode = NodeSelectionMode::Tags;
         out.selected_tags = vec!["机场A".to_string()];
-        let tpl = ws.templates[0].clone();
+        let tpl = default_starter_templates().into_iter().next().unwrap();
         let compiled_tag = compile_output_subscription(&out, Some(&tpl), &ws.nodes);
         assert!(compiled_tag.contains("香港专线01"));
         assert!(compiled_tag.contains("日本家宽02"));
@@ -5823,16 +5819,21 @@ rules:
             ..Default::default()
         });
 
-        ws.templates[0].proxy_groups.push(build_proxy_group(
-            None,
-            "Tpl-Grp",
-            "select",
-            vec!["Sub-Old".to_string(), "DIRECT".to_string()],
-            None,
-            None,
-            None,
-            true,
-        ));
+        ws.templates.push(ConfigTemplate {
+            id: "tpl_test".to_string(),
+            name: "测试模板".to_string(),
+            proxy_groups: vec![build_proxy_group(
+                None,
+                "Tpl-Grp",
+                "select",
+                vec!["Sub-Old".to_string(), "DIRECT".to_string()],
+                None,
+                None,
+                None,
+                true,
+            )],
+            ..Default::default()
+        });
         ws.outputs[0].node_selection_mode = NodeSelectionMode::Manual;
         ws.outputs[0].selected_node_ids = vec![old_id];
         ws.outputs[0].selected_tags = vec!["旧标签".to_string()];

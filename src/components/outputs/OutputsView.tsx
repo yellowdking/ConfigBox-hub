@@ -37,6 +37,7 @@ export interface OutputsViewProps {
   onCreateOutput: (output: OutputSubscription) => Promise<boolean>;
   onUpdateOutput: (output: OutputSubscription) => Promise<boolean>;
   onDeleteOutput: (outputId: string) => Promise<boolean>;
+  onDeleteTemplate: (templateId: string) => Promise<boolean>;
   onCloneOutput: (
     outputId: string,
     newName: string,
@@ -68,6 +69,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
   onCreateOutput,
   onUpdateOutput,
   onDeleteOutput,
+  onDeleteTemplate,
   onCloneOutput,
   onToggleSub,
   onResetSubToken,
@@ -195,6 +197,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
           onSave={(out, isCreate) =>
             isCreate ? onCreateOutput(out) : onUpdateOutput(out)
           }
+          onDeleteTemplate={onDeleteTemplate}
           onOpenClashImport={onOpenClashImport}
           onClose={() => setWorkbenchState(null)}
           onNotify={onNotify}

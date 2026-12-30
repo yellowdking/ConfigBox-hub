@@ -149,6 +149,7 @@ export interface ConfigWorkbenchProps {
   snapshot: WorkspaceSnapshot;
   latencies: Record<string, LatencyState>;
   onSave: (output: OutputSubscription, isCreate: boolean) => Promise<boolean>;
+  onDeleteTemplate?: (templateId: string) => Promise<boolean>;
   onOpenClashImport: (subUrl: string) => Promise<void>;
   onClose: () => void;
   onNotify: (msg: string, isError?: boolean) => void;
@@ -160,6 +161,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
   snapshot,
   latencies,
   onSave,
+  onDeleteTemplate,
   onOpenClashImport,
   onClose,
   onNotify,
@@ -186,9 +188,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
       nextUniqueDefaultName(snapshot.outputs.map((o) => o.name)),
   );
   const [alias, setAlias] = useState(initial?.alias ?? '');
-  const [templateId, setTemplateId] = useState(
-    initial?.templateId || snapshot.templates[0]?.id || '',
-  );
+  const [templateId, setTemplateId] = useState(initial?.templateId || '');
   const [nodeSelectionMode, setNodeSelectionMode] = useState<NodeSelectionMode>(
     initial?.nodeSelectionMode ?? 'manual',
   );
@@ -218,10 +218,35 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
         proxies: dedupeProxies(g.proxies, g.name),
       }));
     }
-    const tpl =
-      snapshot.templates.find((t) => t.id === initial.templateId) ??
-      snapshot.templates[0];
+    const tpl = initial.templateId
+      ? snapshot.templates.find((t) => t.id === initial.templateId)
+      : undefined;
     return expandInitialTemplateGroups(tpl, initialEligible);
+  });
+
+  const [groupSourceByName, setGroupSourceByName] = useState<
+    Record<string, string>
+  >(() => {
+    if (!initial) return {};
+    const primary = initial.templateId
+      ? snapshot.templates.find((t) => t.id === initial.templateId)
+      : undefined;
+    const initGroups =
+      initial.groupMode === 'board' && initial.customGroups.length > 0
+        ? initial.customGroups
+        : primary?.proxyGroups ?? [];
+    const map: Record<string, string> = {};
+    for (const g of initGroups) {
+      if (primary?.proxyGroups.some((pg) => pg.name === g.name)) {
+        map[g.name] = primary.id;
+      } else {
+        const owner = snapshot.templates.find((t) =>
+          t.proxyGroups.some((pg) => pg.name === g.name),
+        );
+        if (owner) map[g.name] = owner.id;
+      }
+    }
+    return map;
   });
 
   const [extraRules, setExtraRules] = useState<RuleEntry[]>(
@@ -473,11 +498,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
     return set;
   }, [snapshot.templates, selectedGroups]);
 
-  const addPoolGroup = (tpl: ConfigTemplate, poolGroup: ProxyGroupEntry) => {
-    if (selectedGroupNames.has(poolGroup.name)) return;
-    if (selectedGroups.length === 0) {
-      setTemplateId(tpl.id);
-    }
+  const buildGroupMembersFromPool = (poolGroup: ProxyGroupEntry): string[] => {
     const eligibleNames = new Set(eligibleNodes.map((n) => n.name));
     const members: string[] = [];
     for (const m of poolGroup.proxies) {
@@ -508,31 +529,65 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
         members.push(n.name);
       }
     }
+    return dedupeProxies(members, poolGroup.name);
+  };
 
+  const applyTemplateRulesForGroup = (
+    tpl: ConfigTemplate,
+    groupName: string,
+    replaceExisting: boolean,
+  ) => {
+    const matchingRules = tpl.rules.filter(
+      (r) => r.enabled && r.target === groupName,
+    );
+    setExtraRules((prev) => {
+      const base = replaceExisting
+        ? prev.filter((r) => isCustomRule(r) || r.target !== groupName)
+        : prev;
+      if (matchingRules.length === 0) return base;
+      const seen = new Set(base.map(ruleDedupKey));
+      const next = [...base];
+      for (const r of matchingRules) {
+        const k = ruleDedupKey(r);
+        if (!seen.has(k)) {
+          seen.add(k);
+          next.push({ ...r, id: shortId() });
+        }
+      }
+      return next;
+    });
+  };
+
+  const addPoolGroup = (tpl: ConfigTemplate, poolGroup: ProxyGroupEntry) => {
+    if (selectedGroupNames.has(poolGroup.name)) return;
     const cloned: ProxyGroupEntry = {
       ...poolGroup,
       id: shortId(),
-      proxies: dedupeProxies(members, poolGroup.name),
+      proxies: buildGroupMembersFromPool(poolGroup),
     };
     setSelectedGroups((prev) => [...prev, cloned]);
+    setGroupSourceByName((prev) => ({ ...prev, [poolGroup.name]: tpl.id }));
+    applyTemplateRulesForGroup(tpl, poolGroup.name, false);
+  };
 
-    const matchingRules = tpl.rules.filter(
-      (r) => r.enabled && r.target === poolGroup.name,
+  const switchPoolGroupSource = (
+    existing: ProxyGroupEntry,
+    tpl: ConfigTemplate,
+    poolGroup: ProxyGroupEntry,
+  ) => {
+    const replacement: ProxyGroupEntry = {
+      ...poolGroup,
+      id: existing.id,
+      proxies:
+        existing.proxies.length > 0
+          ? existing.proxies
+          : buildGroupMembersFromPool(poolGroup),
+    };
+    setSelectedGroups((prev) =>
+      prev.map((g) => (g.id === existing.id ? replacement : g)),
     );
-    if (matchingRules.length > 0) {
-      setExtraRules((prev) => {
-        const seen = new Set(prev.map(ruleDedupKey));
-        const next = [...prev];
-        for (const r of matchingRules) {
-          const k = ruleDedupKey(r);
-          if (!seen.has(k)) {
-            seen.add(k);
-            next.push({ ...r, id: shortId() });
-          }
-        }
-        return next;
-      });
-    }
+    setGroupSourceByName((prev) => ({ ...prev, [poolGroup.name]: tpl.id }));
+    applyTemplateRulesForGroup(tpl, poolGroup.name, true);
   };
 
   const removeSelectedGroup = (group: ProxyGroupEntry) => {
@@ -546,6 +601,12 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
             g.dialerProxyGroup === group.name ? null : g.dialerProxyGroup,
         })),
     );
+    setGroupSourceByName((prev) => {
+      if (!(group.name in prev)) return prev;
+      const next = { ...prev };
+      delete next[group.name];
+      return next;
+    });
     setExtraRules((prev) =>
       prev.filter((r) => isCustomRule(r) || r.target !== group.name),
     );
@@ -554,17 +615,39 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
   const togglePoolGroup = (tpl: ConfigTemplate, group: ProxyGroupEntry) => {
     const existing = selectedGroups.find((g) => g.name === group.name);
     if (existing) {
-      removeSelectedGroup(existing);
+      if (groupSourceByName[group.name] === tpl.id) {
+        removeSelectedGroup(existing);
+      } else {
+        switchPoolGroupSource(existing, tpl, group);
+      }
     } else {
       addPoolGroup(tpl, group);
     }
   };
 
   const handleSelectAllFromFilter = () => {
+    const claimed = new Set(selectedGroupNames);
     for (const item of poolGroups) {
-      if (!selectedGroupNames.has(item.group.name)) {
+      if (!claimed.has(item.group.name)) {
+        claimed.add(item.group.name);
         addPoolGroup(item.tpl, item.group);
       }
+    }
+  };
+
+  const handleDeleteTemplateSource = async (tplId: string) => {
+    if (!onDeleteTemplate) return;
+    const ok = await onDeleteTemplate(tplId);
+    if (ok) {
+      if (groupSourceFilter === tplId) setGroupSourceFilter('ALL');
+      if (templateId === tplId) setTemplateId('');
+      setGroupSourceByName((prev) => {
+        const next: Record<string, string> = {};
+        for (const [gName, srcId] of Object.entries(prev)) {
+          if (srcId !== tplId) next[gName] = srcId;
+        }
+        return next;
+      });
     }
   };
 
@@ -602,6 +685,13 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
       }),
     );
     if (renamed) {
+      setGroupSourceByName((prev) => {
+        if (!(orig.name in prev)) return prev;
+        const next = { ...prev };
+        next[saved.name] = next[orig.name];
+        delete next[orig.name];
+        return next;
+      });
       setExtraRules((prev) =>
         prev.map((r) =>
           r.target === orig.name ? { ...r, target: saved.name } : r,
@@ -822,9 +912,11 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
         {step === 0 && (
           <StepGroupsPanel
             templates={snapshot.templates}
+            outputs={snapshot.outputs}
             poolGroups={poolGroups}
             selectedGroups={selectedGroups}
             selectedGroupNames={selectedGroupNames}
+            groupSourceByName={groupSourceByName}
             groupSourceFilter={groupSourceFilter}
             groupSearch={groupSearch}
             customRuleCount={customRules.length}
@@ -838,8 +930,12 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
             onEditGroup={(g) => setEditingGroup({ group: g, isNew: false })}
             onTogglePoolGroup={togglePoolGroup}
             onRemoveGroup={removeSelectedGroup}
+            onDeleteTemplate={
+              onDeleteTemplate ? handleDeleteTemplateSource : undefined
+            }
             onClearSelected={() => {
               setSelectedGroups([]);
+              setGroupSourceByName({});
               setExtraRules((prev) => prev.filter((r) => isCustomRule(r)));
             }}
             onReorderSelected={setSelectedGroups}

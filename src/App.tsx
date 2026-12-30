@@ -968,6 +968,12 @@ export function App() {
                     '已删除订阅',
                   )
                 }
+                onDeleteTemplate={(templateId) =>
+                  runSnapshotAction(
+                    () => api.deleteTemplate(templateId),
+                    '已删除模板',
+                  )
+                }
                 onCloneOutput={async (outputId, newName, clearNodes) => {
                   try {
                     const res = await api.cloneOutput(

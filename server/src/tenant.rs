@@ -174,15 +174,97 @@ impl TenantHub {
         self.data_root.clone()
     }
 
+    fn template_content_matches(a: &ConfigTemplate, b: &ConfigTemplate) -> bool {
+        if a.name.trim() != b.name.trim()
+            || a.base_config_yaml.trim() != b.base_config_yaml.trim()
+            || a.rule_providers_yaml.trim() != b.rule_providers_yaml.trim()
+            || a.proxy_groups.len() != b.proxy_groups.len()
+            || a.rules.len() != b.rules.len()
+        {
+            return false;
+        }
+        let groups_eq = a
+            .proxy_groups
+            .iter()
+            .zip(b.proxy_groups.iter())
+            .all(|(ga, gb)| {
+                ga.name == gb.name
+                    && ga.group_type == gb.group_type
+                    && ga.proxies == gb.proxies
+                    && ga.enabled == gb.enabled
+            });
+        if !groups_eq {
+            return false;
+        }
+        a.rules.iter().zip(b.rules.iter()).all(|(ra, rb)| {
+            ra.enabled == rb.enabled && ra.to_clash_rule_string() == rb.to_clash_rule_string()
+        })
+    }
+
+    fn cleanup_vault_templates(ws: &mut WorkspaceData) {
+        // 1. Remove legacy built-in starter templates (均衡分流 / 极简分流)
+        ws.templates
+            .retain(|t| t.id != "tpl_balanced" && t.id != "tpl_minimal");
+        let valid_tpl_ids: HashSet<String> = ws.templates.iter().map(|t| t.id.clone()).collect();
+        for out in &mut ws.outputs {
+            if !out.template_id.is_empty() && !valid_tpl_ids.contains(&out.template_id) {
+                out.template_id.clear();
+            }
+        }
+
+        // 2. Sync template name with owner config when exclusively owned by 1 config
+        let mut owners_by_tpl: HashMap<String, Vec<String>> = HashMap::new();
+        for out in &ws.outputs {
+            if !out.template_id.trim().is_empty() {
+                owners_by_tpl
+                    .entry(out.template_id.clone())
+                    .or_default()
+                    .push(out.name.clone());
+            }
+        }
+        for tpl in &mut ws.templates {
+            if let Some(owners) = owners_by_tpl.get(&tpl.id) {
+                if owners.len() == 1 {
+                    let owner_name = owners[0].trim();
+                    if !owner_name.is_empty() && tpl.name != owner_name {
+                        tpl.name = owner_name.to_string();
+                    }
+                }
+            }
+        }
+
+        // 3. Deduplicate redundant unreferenced (orphan) templates with identical content
+        let mut kept: Vec<ConfigTemplate> = Vec::with_capacity(ws.templates.len());
+        let owned_templates: Vec<&ConfigTemplate> = ws
+            .templates
+            .iter()
+            .filter(|t| owners_by_tpl.contains_key(&t.id))
+            .collect();
+        for tpl in &ws.templates {
+            if owners_by_tpl.contains_key(&tpl.id) {
+                kept.push(tpl.clone());
+            } else {
+                let dup_of_owned = owned_templates
+                    .iter()
+                    .any(|other| Self::template_content_matches(tpl, other));
+                let dup_of_kept = kept
+                    .iter()
+                    .any(|other| Self::template_content_matches(tpl, other));
+                if !dup_of_owned && !dup_of_kept {
+                    kept.push(tpl.clone());
+                }
+            }
+        }
+        ws.templates = kept;
+    }
+
     fn normalize_vault(vault: &mut UserVaultPayload) {
         vault.schema_version = 3;
         vault.workspace.schema_version = 2;
-        if vault.workspace.templates.is_empty() {
-            vault.workspace.templates = engine::default_starter_templates();
-        }
         if vault.workspace.outputs.is_empty() {
             vault.workspace.outputs = engine::default_workspace_data().outputs;
         }
+        Self::cleanup_vault_templates(&mut vault.workspace);
         if vault.active_output_id.is_empty()
             || !vault
                 .workspace
@@ -999,7 +1081,7 @@ impl TenantHub {
         also_create_output: bool,
     ) -> Result<WorkspaceSnapshot, String> {
         let clean_name = if name.trim().is_empty() { "导入配置" } else { name.trim() };
-        let (tpl, nodes) = engine::parse_yaml_as_template(clean_name, &raw_yaml)?;
+        let (mut tpl, nodes) = engine::parse_yaml_as_template(clean_name, &raw_yaml)?;
         self.with_vault_mut(ctx, |vault| {
             let tag = node_tag
                 .as_deref()
@@ -1011,11 +1093,30 @@ impl TenantHub {
             if imported_nodes {
                 engine::add_nodes_to_workspace(&mut vault.workspace, nodes, &[tag.clone()]);
             }
-            let tpl_id = tpl.id.clone();
-            vault.workspace.templates.push(tpl);
-            if also_create_output {
+            let output_name = if also_create_output {
+                let unique = dedupe_output_name(&vault.workspace.outputs, clean_name, None);
+                tpl.name = unique.clone();
+                Some(unique)
+            } else {
+                None
+            };
+            let referenced_tpl_ids: HashSet<String> = vault
+                .workspace
+                .outputs
+                .iter()
+                .map(|o| o.template_id.clone())
+                .collect();
+            let tpl_id = if let Some(existing) = vault.workspace.templates.iter().find(|t| {
+                !referenced_tpl_ids.contains(&t.id) && Self::template_content_matches(t, &tpl)
+            }) {
+                existing.id.clone()
+            } else {
+                let id = tpl.id.clone();
+                vault.workspace.templates.push(tpl);
+                id
+            };
+            if let Some(unique_name) = output_name {
                 let now = now_millis();
-                let unique_name = dedupe_output_name(&vault.workspace.outputs, clean_name, None);
                 let out = OutputSubscription {
                     id: new_short_id(),
                     name: unique_name,
@@ -1103,19 +1204,10 @@ impl TenantHub {
 
     pub fn cmd_delete_template(&self, ctx: &TenantContext, template_id: String) -> Result<WorkspaceSnapshot, String> {
         self.with_vault_mut(ctx, |vault| {
-            if vault.workspace.templates.len() <= 1 {
-                return Err("至少保留一个模板".to_string());
-            }
             vault.workspace.templates.retain(|t| t.id != template_id);
-            let fallback_id = vault
-                .workspace
-                .templates
-                .first()
-                .map(|t| t.id.clone())
-                .unwrap_or_default();
             for out in &mut vault.workspace.outputs {
                 if out.template_id == template_id {
-                    out.template_id = fallback_id.clone();
+                    out.template_id.clear();
                 }
             }
             Ok(())
@@ -1190,31 +1282,49 @@ impl TenantHub {
 
         self.with_vault_mut(ctx, |vault| {
             engine::apply_external_subscription(&mut vault.workspace, &sub, &raw_body)?;
-            let mut bound_tpl_id = vault
-                .workspace
-                .templates
-                .first()
-                .map(|t| t.id.clone())
-                .unwrap_or_default();
+            let output_name = if also_create_output {
+                Some(dedupe_output_name(
+                    &vault.workspace.outputs,
+                    &derived_name,
+                    None,
+                ))
+            } else {
+                None
+            };
+            let mut bound_tpl_id = String::new();
             if also_create_template {
                 if let Ok((mut tpl, _)) = engine::parse_yaml_as_template(&derived_name, &raw_body) {
                     if !tpl.proxy_groups.is_empty() || !tpl.rules.is_empty() {
-                        tpl.name = format!("{derived_name} · 模板");
-                        bound_tpl_id = tpl.id.clone();
-                        vault.workspace.templates.push(tpl);
+                        tpl.name = output_name
+                            .clone()
+                            .unwrap_or_else(|| derived_name.clone());
+                        let referenced_tpl_ids: HashSet<String> = vault
+                            .workspace
+                            .outputs
+                            .iter()
+                            .map(|o| o.template_id.clone())
+                            .collect();
+                        if let Some(existing) = vault.workspace.templates.iter().find(|t| {
+                            !referenced_tpl_ids.contains(&t.id)
+                                && Self::template_content_matches(t, &tpl)
+                        }) {
+                            bound_tpl_id = existing.id.clone();
+                        } else {
+                            bound_tpl_id = tpl.id.clone();
+                            vault.workspace.templates.push(tpl);
+                        }
                     }
                 }
             }
-            if also_create_output {
+            if let Some(unique_name) = output_name {
                 let now = now_millis();
-                let unique_name = dedupe_output_name(&vault.workspace.outputs, &derived_name, None);
                 let out = OutputSubscription {
                     id: new_short_id(),
                     name: unique_name,
                     alias: String::new(),
                     template_id: bound_tpl_id,
                     node_selection_mode: NodeSelectionMode::Tags,
-                    selected_tags: vec![derived_name],
+                    selected_tags: vec![sub.tag.clone()],
                     selected_node_ids: Vec::new(),
                     group_mode: GroupOrchestrationMode::Auto,
                     custom_groups: Vec::new(),
@@ -1251,14 +1361,6 @@ impl TenantHub {
         output.updated_at = now;
         self.with_vault_mut(ctx, |vault| {
             output.name = dedupe_output_name(&vault.workspace.outputs, &output.name, None);
-            if output.template_id.trim().is_empty() {
-                output.template_id = vault
-                    .workspace
-                    .templates
-                    .first()
-                    .map(|t| t.id.clone())
-                    .unwrap_or_default();
-            }
             vault.active_output_id = output.id.clone();
             vault.workspace.outputs.push(output);
             Ok(())
@@ -1281,10 +1383,31 @@ impl TenantHub {
         output.custom_groups = engine::normalize_proxy_groups(&output.custom_groups);
         self.with_vault_mut(ctx, |vault| {
             output.name = dedupe_output_name(&vault.workspace.outputs, &output.name, Some(&output.id));
+            let tpl_id = output.template_id.trim().to_string();
+            let updated_name = output.name.clone();
             if let Some(slot) = vault.workspace.outputs.iter_mut().find(|o| o.id == output.id) {
                 *slot = output;
             } else {
                 vault.workspace.outputs.push(output);
+            }
+            if !tpl_id.is_empty() {
+                let ref_count = vault
+                    .workspace
+                    .outputs
+                    .iter()
+                    .filter(|o| o.template_id == tpl_id)
+                    .count();
+                if ref_count == 1 {
+                    if let Some(tpl) = vault
+                        .workspace
+                        .templates
+                        .iter_mut()
+                        .find(|t| t.id == tpl_id)
+                    {
+                        tpl.name = updated_name;
+                        tpl.updated_at = now_millis();
+                    }
+                }
             }
             Ok(())
         })?;
@@ -1296,7 +1419,23 @@ impl TenantHub {
             if vault.workspace.outputs.len() <= 1 {
                 return Err("至少保留一个输出订阅".to_string());
             }
+            let deleted_tpl_id = vault
+                .workspace
+                .outputs
+                .iter()
+                .find(|o| o.id == output_id)
+                .map(|o| o.template_id.clone())
+                .unwrap_or_default();
             vault.workspace.outputs.retain(|o| o.id != output_id);
+            if !deleted_tpl_id.is_empty()
+                && !vault
+                    .workspace
+                    .outputs
+                    .iter()
+                    .any(|o| o.template_id == deleted_tpl_id)
+            {
+                vault.workspace.templates.retain(|t| t.id != deleted_tpl_id);
+            }
             if vault.active_output_id == output_id {
                 vault.active_output_id = vault
                     .workspace
@@ -1765,6 +1904,109 @@ mod tests {
         assert!(snap_v2.yaml_content.contains("8443"));
         assert!(snap_v2.yaml_content.contains("p2"));
         assert!(!snap_v2.yaml_content.contains("1.1.1.1"));
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_template_lifecycle_no_starters_rename_sync_and_orphan_cleanup() {
+        let tmp_dir = std::env::temp_dir().join(format!("cb_tpl_lifecycle_{}", new_short_id()));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let db = Arc::new(DbStore::open(&tmp_dir.join("configbox.db")).unwrap());
+        let hub = TenantHub::new(tmp_dir.clone(), db.clone(), 17890);
+
+        let user_id = "u_tpl".to_string();
+        let dek = [9u8; 32];
+        let sub_secret = crypto::generate_sub_secret();
+        let sub_secret_bytes = crypto::decode_sub_secret(&sub_secret).unwrap();
+        let sub_id = crypto::derive_sub_id(&sub_secret_bytes);
+        let (_, x_pub) = crypto::generate_x25519_keypair();
+        db.insert_user(&crate::db::NewUser {
+            id: user_id.clone(),
+            username: "tpl_tester".to_string(),
+            role: "user".to_string(),
+            can_push: false,
+            sub_id,
+            auth_hash: "hash".to_string(),
+            kdf_salt: vec![],
+            pw_wrapped_dek: vec![],
+            rec_wrapped_dek: vec![],
+            x25519_pub: x_pub,
+            enc_x25519_priv: vec![],
+        })
+        .unwrap();
+        let init_vault = hub.init_user_vault(&user_id, &dek, sub_secret).unwrap();
+        // New vault has zero starter templates (no 均衡分流 / 极简分流)
+        assert!(init_vault.workspace.templates.is_empty());
+
+        let ctx = TenantContext {
+            user_id: user_id.clone(),
+            dek: Zeroizing::new(dek),
+        };
+
+        // Legacy starter templates & duplicate orphan templates get cleaned up on normalize
+        let sample_yaml = r#"proxies:
+  - name: "Node1"
+    type: trojan
+    server: n1.example.com
+    port: 443
+    password: p1
+proxy-groups:
+  - name: "🚀 节点选择"
+    type: select
+    proxies:
+      - "Node1"
+      - DIRECT
+rules:
+  - MATCH,🚀 节点选择
+"#;
+        let snap1 = hub
+            .cmd_import_template_yaml(&ctx, "config".to_string(), sample_yaml.to_string(), true, None, true)
+            .unwrap();
+        assert_eq!(snap1.templates.len(), 1);
+        let imported_out = snap1.outputs.iter().find(|o| o.name == "config").unwrap().clone();
+        assert_eq!(snap1.templates[0].name, "config");
+
+        // Rename config -> me syncs template name automatically
+        let mut renamed = imported_out.clone();
+        renamed.name = "me".to_string();
+        let snap2 = hub.cmd_update_output(&ctx, renamed).unwrap();
+        let me_tpl = snap2
+            .templates
+            .iter()
+            .find(|t| t.id == imported_out.template_id)
+            .unwrap();
+        assert_eq!(me_tpl.name, "me");
+
+        // Inject legacy starter templates and an identical orphan copy -> normalize cleans them up
+        hub.with_vault_mut(&ctx, |vault| {
+            vault
+                .workspace
+                .templates
+                .extend(engine::default_starter_templates());
+            let mut orphan_dup = vault.workspace.templates[0].clone();
+            orphan_dup.id = new_short_id();
+            vault.workspace.templates.push(orphan_dup);
+            Ok(())
+        })
+        .unwrap();
+        let snap3 = hub.build_snapshot(&ctx).unwrap();
+        assert_eq!(snap3.templates.len(), 1);
+        assert_eq!(snap3.templates[0].name, "me");
+
+        // Deleting config automatically cleans up its now-orphaned template
+        let snap4 = hub.cmd_delete_output(&ctx, imported_out.id.clone()).unwrap();
+        assert!(snap4.templates.is_empty());
+
+        // Standalone template can also be deleted down to 0
+        let snap5 = hub
+            .cmd_import_template_yaml(&ctx, "solo".to_string(), sample_yaml.to_string(), false, None, false)
+            .unwrap();
+        assert_eq!(snap5.templates.len(), 1);
+        let snap6 = hub
+            .cmd_delete_template(&ctx, snap5.templates[0].id.clone())
+            .unwrap();
+        assert!(snap6.templates.is_empty());
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
     }

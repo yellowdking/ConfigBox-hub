@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   DndContext,
   PointerSensor,
@@ -25,7 +25,11 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import type { ConfigTemplate, ProxyGroupEntry } from '../../../types';
+import type {
+  ConfigTemplate,
+  OutputSubscription,
+  ProxyGroupEntry,
+} from '../../../types';
 
 export interface PoolGroupItem {
   key: string;
@@ -131,9 +135,11 @@ function SortableSelectedGroupItem({
 
 export interface StepGroupsPanelProps {
   templates: ConfigTemplate[];
+  outputs: OutputSubscription[];
   poolGroups: PoolGroupItem[];
   selectedGroups: ProxyGroupEntry[];
   selectedGroupNames: Set<string>;
+  groupSourceByName: Record<string, string>;
   groupSourceFilter: string;
   groupSearch: string;
   customRuleCount: number;
@@ -147,15 +153,18 @@ export interface StepGroupsPanelProps {
   onEditGroup: (g: ProxyGroupEntry) => void;
   onTogglePoolGroup: (tpl: ConfigTemplate, group: ProxyGroupEntry) => void;
   onRemoveGroup: (g: ProxyGroupEntry) => void;
+  onDeleteTemplate?: (templateId: string) => Promise<void>;
   onClearSelected: () => void;
   onReorderSelected: (next: ProxyGroupEntry[]) => void;
 }
 
 export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
   templates,
+  outputs,
   poolGroups,
   selectedGroups,
   selectedGroupNames,
+  groupSourceByName,
   groupSourceFilter,
   groupSearch,
   customRuleCount,
@@ -169,9 +178,36 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
   onEditGroup,
   onTogglePoolGroup,
   onRemoveGroup,
+  onDeleteTemplate,
   onClearSelected,
   onReorderSelected,
 }) => {
+  const [confirmDeleteTplId, setConfirmDeleteTplId] = useState<string | null>(
+    null,
+  );
+  const [deletingTplId, setDeletingTplId] = useState<string | null>(null);
+
+  const templateLabelById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of templates) {
+      const owners = outputs.filter((o) => o.templateId === t.id);
+      const tName = t.name.trim() || '模板';
+      if (owners.length === 0) {
+        map.set(t.id, `${tName} · 未绑定`);
+      } else if (owners.length === 1) {
+        const ownerName = owners[0].name.trim();
+        map.set(
+          t.id,
+          ownerName === tName ? ownerName : `${tName}（${ownerName}）`,
+        );
+      } else {
+        const joined = owners.map((o) => o.name.trim()).join(' / ');
+        map.set(t.id, `${tName}（${joined}）`);
+      }
+    }
+    return map;
+  }, [templates, outputs]);
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
   );
@@ -280,65 +316,126 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
             >
               全部来源
             </button>
-            {templates.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => onChangeSourceFilter(t.id)}
-                className={`h-8 px-3 rounded-lg border text-[13px] font-medium transition-colors shrink-0 ${
-                  groupSourceFilter === t.id
-                    ? 'cb-badge-jade font-semibold'
-                    : 'bg-panel border-line text-muted hover:text-ink'
-                }`}
-              >
-                {t.name} ({t.proxyGroups.length})
-              </button>
-            ))}
+            {templates.map((t) => {
+              const label = templateLabelById.get(t.id) ?? t.name;
+              const isSelected = groupSourceFilter === t.id;
+              const isConfirming = confirmDeleteTplId === t.id;
+              const isDeleting = deletingTplId === t.id;
+              return (
+                <div
+                  key={t.id}
+                  className={`h-8 rounded-lg border text-[13px] font-medium transition-colors shrink-0 inline-flex items-center overflow-hidden ${
+                    isSelected
+                      ? 'cb-badge-jade font-semibold'
+                      : 'bg-panel border-line text-muted hover:text-ink'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDeleteTplId(null);
+                      onChangeSourceFilter(t.id);
+                    }}
+                    className="h-full pl-3 pr-2 inline-flex items-center gap-1"
+                  >
+                    <span className="max-w-[200px] truncate">{label}</span>
+                    <span className="font-mono text-[12px] opacity-75">
+                      ({t.proxyGroups.length})
+                    </span>
+                  </button>
+                  {onDeleteTemplate &&
+                    (isConfirming ? (
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          setDeletingTplId(t.id);
+                          try {
+                            await onDeleteTemplate(t.id);
+                          } finally {
+                            setDeletingTplId(null);
+                            setConfirmDeleteTplId(null);
+                          }
+                        }}
+                        className="h-full px-2 bg-rose-600 text-white text-[12px] font-semibold hover:bg-rose-700"
+                      >
+                        {isDeleting ? '...' : '删'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        title="删除来源模板"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirmDeleteTplId(t.id);
+                        }}
+                        className="h-full px-1.5 text-subtle hover:text-danger transition-colors inline-flex items-center"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    ))}
+                </div>
+              );
+            })}
           </div>
         </div>
 
         <div className="flex-1 min-h-0 md:overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-2.5 content-start pr-0.5">
-          {poolGroups.map(({ key, tpl, group, ruleCount }) => {
-            const picked = selectedGroupNames.has(group.name);
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => onTogglePoolGroup(tpl, group)}
-                className={`px-4 py-3 rounded-xl border text-left flex items-center justify-between gap-3 transition-colors ${
-                  picked
-                    ? 'bg-accentSoft border-accent'
-                    : 'bg-surface border-line hover:border-lineStrong'
-                }`}
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[14.5px] font-semibold text-ink truncate">
-                      {group.name}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-md bg-soft text-[11.5px] font-mono text-muted shrink-0">
-                      {group.type}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 mt-1 text-[12.5px] text-subtle">
-                    <span className="truncate">{tpl.name}</span>
-                    {ruleCount > 0 && (
-                      <span className="shrink-0">· {ruleCount} 条规则</span>
-                    )}
-                  </div>
-                </div>
-                <span
-                  className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${
+          {poolGroups.length === 0 ? (
+            <div className="md:col-span-2 py-12 text-center text-[13.5px] text-subtle">
+              暂无策略组
+            </div>
+          ) : (
+            poolGroups.map(({ key, tpl, group, ruleCount }) => {
+              const nameSelected = selectedGroupNames.has(group.name);
+              const activeSourceId = groupSourceByName[group.name];
+              const picked = nameSelected && activeSourceId === tpl.id;
+              const otherSourceSelected =
+                nameSelected && activeSourceId !== tpl.id;
+              const sourceLabel = templateLabelById.get(tpl.id) ?? tpl.name;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => onTogglePoolGroup(tpl, group)}
+                  className={`px-4 py-3 rounded-xl border text-left flex items-center justify-between gap-3 transition-colors ${
                     picked
-                      ? 'bg-accent border-accent text-onAccent'
-                      : 'bg-surface border-lineStrong'
+                      ? 'bg-accentSoft border-accent'
+                      : otherSourceSelected
+                        ? 'bg-surface/70 border-line text-muted hover:border-lineStrong'
+                        : 'bg-surface border-line hover:border-lineStrong'
                   }`}
                 >
-                  {picked && <Check className="w-4 h-4 stroke-[2.5]" />}
-                </span>
-              </button>
-            );
-          })}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[14.5px] font-semibold text-ink truncate">
+                        {group.name}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-soft text-[11.5px] font-mono text-muted shrink-0">
+                        {group.type}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 mt-1 text-[12.5px] text-subtle">
+                      <span className="truncate">{sourceLabel}</span>
+                      {ruleCount > 0 && (
+                        <span className="shrink-0">· {ruleCount} 条规则</span>
+                      )}
+                    </div>
+                  </div>
+                  <span
+                    className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${
+                      picked
+                        ? 'bg-accent border-accent text-onAccent'
+                        : 'bg-surface border-lineStrong'
+                    }`}
+                  >
+                    {picked && <Check className="w-4 h-4 stroke-[2.5]" />}
+                  </span>
+                </button>
+              );
+            })
+          )}
         </div>
       </div>
 
