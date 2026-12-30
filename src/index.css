@@ -791,89 +791,123 @@ html.dark .cb-badge-rose {
 
 /* ==========================================================================
    Codrops / MERSI Choreographed Motion System
-   Unhurried, cinematic pacing with spatial continuity & staggered reveals
+   Pure GPU opacity + transform (zero blur ghosting), keyframe exit + enter
    ========================================================================== */
+
+@keyframes cbExitFade {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(0.988);
+  }
+}
+
+@keyframes cbExitZoom {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.968);
+  }
+}
+
+@keyframes cbExitForward {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0);
+  }
+}
+
+@keyframes cbExitBackward {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
+  }
+}
 
 @keyframes cbViewEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 24px, 0) scale(0.985);
-    filter: blur(5px);
+    transform: translate3d(0, 22px, 0) scale(0.988);
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
-    filter: blur(0);
   }
 }
 
 @keyframes cbZoomEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 22px, 0) scale(0.958);
-    filter: blur(6px);
+    transform: translate3d(0, 20px, 0) scale(0.968);
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
-    filter: blur(0);
   }
 }
 
 @keyframes cbStepForwardEnter {
   from {
     opacity: 0;
-    transform: translate3d(38px, 0, 0);
-    filter: blur(4px);
+    transform: translate3d(34px, 0, 0);
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
-    filter: blur(0);
   }
 }
 
 @keyframes cbStepBackwardEnter {
   from {
     opacity: 0;
-    transform: translate3d(-38px, 0, 0);
-    filter: blur(4px);
+    transform: translate3d(-34px, 0, 0);
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
-    filter: blur(0);
   }
 }
 
 @keyframes cbStaggerReveal {
   from {
     opacity: 0;
-    transform: translate3d(0, 18px, 0) scale(0.988);
+    transform: translate3d(0, 16px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes cbPopoverIn {
   from {
     opacity: 0;
-    transform: translate3d(0, -10px, 0) scale(0.95);
-    filter: blur(3px);
+    transform: translate3d(0, -10px, 0) scale(0.96);
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
-    filter: blur(0);
   }
 }
 
 @keyframes cbToastIn {
   from {
     opacity: 0;
-    transform: translate3d(0, 16px, 0) scale(0.95);
+    transform: translate3d(0, 16px, 0) scale(0.96);
   }
   to {
     opacity: 1;
@@ -882,71 +916,56 @@ html.dark .cb-badge-rose {
 }
 
 .cb-motion-stage {
-  will-change: opacity, transform, filter;
-  transition:
-    opacity 260ms cubic-bezier(0.4, 0, 0.2, 1),
-    transform 260ms cubic-bezier(0.4, 0, 0.2, 1),
-    filter 260ms cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: opacity, transform;
 }
 
 .cb-motion-exiting-fade {
-  opacity: 0;
-  transform: translate3d(0, -14px, 0) scale(0.985);
-  filter: blur(5px);
+  animation: cbExitFade 300ms cubic-bezier(0.4, 0, 0.4, 1) forwards;
   pointer-events: none;
 }
 
 .cb-motion-exiting-zoom {
-  opacity: 0;
-  transform: translate3d(0, 14px, 0) scale(0.95);
-  filter: blur(6px);
+  animation: cbExitZoom 320ms cubic-bezier(0.4, 0, 0.4, 1) forwards;
   pointer-events: none;
-  transition-duration: 280ms;
 }
 
 .cb-motion-exiting-forward {
-  opacity: 0;
-  transform: translate3d(-28px, 0, 0);
-  filter: blur(4px);
+  animation: cbExitForward 240ms cubic-bezier(0.4, 0, 0.4, 1) forwards;
   pointer-events: none;
-  transition-duration: 220ms;
 }
 
 .cb-motion-exiting-backward {
-  opacity: 0;
-  transform: translate3d(28px, 0, 0);
-  filter: blur(4px);
+  animation: cbExitBackward 240ms cubic-bezier(0.4, 0, 0.4, 1) forwards;
   pointer-events: none;
-  transition-duration: 220ms;
 }
 
 .cb-motion-enter-fade {
-  animation: cbViewEnter 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: cbViewEnter 520ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
 .cb-motion-enter-zoom {
-  animation: cbZoomEnter 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: cbZoomEnter 560ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
 .cb-motion-enter-forward {
-  animation: cbStepForwardEnter 440ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: cbStepForwardEnter 440ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
 .cb-motion-enter-backward {
-  animation: cbStepBackwardEnter 440ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: cbStepBackwardEnter 440ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
 .cb-stagger-item {
-  animation: cbStaggerReveal 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: cbStaggerReveal 520ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
   animation-delay: calc(var(--cb-stagger, 0) * 55ms);
 }
 
 .cb-popover-in {
-  animation: cbPopoverIn 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: cbPopoverIn 320ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
 .cb-toast-in {
-  animation: cbToastIn 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: cbToastIn 340ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
 }
 
 /* Smooth collapsible drawer */
@@ -974,6 +993,10 @@ html.dark .cb-badge-rose {
   .cb-stars-far,
   .cb-stars-near,
   .cb-motion-stage,
+  .cb-motion-exiting-fade,
+  .cb-motion-exiting-zoom,
+  .cb-motion-exiting-forward,
+  .cb-motion-exiting-backward,
   .cb-motion-enter-fade,
   .cb-motion-enter-zoom,
   .cb-motion-enter-forward,

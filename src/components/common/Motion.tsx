@@ -10,10 +10,10 @@ export interface AnimatedSwitchProps {
 }
 
 const EXIT_MS_BY_MODE: Record<MotionMode, number> = {
-  fade: 260,
-  zoom: 280,
-  forward: 220,
-  backward: 220,
+  fade: 300,
+  zoom: 320,
+  forward: 240,
+  backward: 240,
 };
 
 const ENTER_MS_BY_MODE: Record<MotionMode, number> = {
@@ -29,37 +29,79 @@ export const AnimatedSwitch: React.FC<AnimatedSwitchProps> = ({
   className = '',
   children,
 }) => {
-  const [displayedKey, setDisplayedKey] = useState(viewKey);
+  const [shownKey, setShownKey] = useState(viewKey);
   const [phase, setPhase] = useState<'idle' | 'exiting' | 'entering'>('idle');
   const [activeMode, setActiveMode] = useState<MotionMode>(mode);
-  const frozenRef = useRef<React.ReactNode>(children);
 
-  if (viewKey === displayedKey && phase !== 'exiting') {
-    frozenRef.current = children;
+  const shownKeyRef = useRef(viewKey);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+
+  // Freeze currently visible content so the synchronous render when `viewKey`
+  // changes NEVER flashes the incoming view before exit starts.
+  const frozenNodeRef = useRef<React.ReactNode>(children);
+  if (viewKey === shownKey && phase !== 'exiting') {
+    frozenNodeRef.current = children;
   }
 
+  const exitTimerRef = useRef<number | undefined>(undefined);
+  const enterTimerRef = useRef<number | undefined>(undefined);
+
   useEffect(() => {
-    if (viewKey === displayedKey) return;
-    setActiveMode(mode);
+    return () => {
+      if (exitTimerRef.current !== undefined) {
+        window.clearTimeout(exitTimerRef.current);
+      }
+      if (enterTimerRef.current !== undefined) {
+        window.clearTimeout(enterTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (viewKey === shownKeyRef.current) {
+      if (exitTimerRef.current !== undefined) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = undefined;
+        const enterMs = ENTER_MS_BY_MODE[modeRef.current];
+        setPhase('entering');
+        enterTimerRef.current = window.setTimeout(() => {
+          enterTimerRef.current = undefined;
+          setPhase('idle');
+        }, enterMs);
+      }
+      return;
+    }
+
+    if (exitTimerRef.current !== undefined) {
+      window.clearTimeout(exitTimerRef.current);
+    }
+    if (enterTimerRef.current !== undefined) {
+      window.clearTimeout(enterTimerRef.current);
+    }
+
+    const nextMode = modeRef.current;
+    const exitMs = EXIT_MS_BY_MODE[nextMode];
+    const enterMs = ENTER_MS_BY_MODE[nextMode];
+
+    setActiveMode(nextMode);
     setPhase('exiting');
 
-    const exitMs = EXIT_MS_BY_MODE[mode];
-    const enterMs = ENTER_MS_BY_MODE[mode];
-
-    let enterTimer: number | undefined;
-    const exitTimer = window.setTimeout(() => {
-      setDisplayedKey(viewKey);
+    exitTimerRef.current = window.setTimeout(() => {
+      exitTimerRef.current = undefined;
+      shownKeyRef.current = viewKey;
+      setShownKey(viewKey);
       setPhase('entering');
-      enterTimer = window.setTimeout(() => {
+
+      enterTimerRef.current = window.setTimeout(() => {
+        enterTimerRef.current = undefined;
         setPhase('idle');
       }, enterMs);
     }, exitMs);
+  }, [viewKey]);
 
-    return () => {
-      window.clearTimeout(exitTimer);
-      if (enterTimer !== undefined) window.clearTimeout(enterTimer);
-    };
-  }, [viewKey, displayedKey, mode]);
+  const isWaitingForSwap = viewKey !== shownKey;
+  const content = isWaitingForSwap ? frozenNodeRef.current : children;
 
   const phaseClass =
     phase === 'exiting'
@@ -68,13 +110,8 @@ export const AnimatedSwitch: React.FC<AnimatedSwitchProps> = ({
         ? `cb-motion-enter-${activeMode}`
         : '';
 
-  const content =
-    phase === 'exiting' && viewKey !== displayedKey
-      ? frozenRef.current
-      : children;
-
   return (
-    <div className={`cb-motion-stage ${phaseClass} ${className}`}>
+    <div key={shownKey} className={`cb-motion-stage ${phaseClass} ${className}`}>
       {content}
     </div>
   );
@@ -85,7 +122,7 @@ export interface SpotlightCardProps extends React.HTMLAttributes<HTMLDivElement>
 }
 
 /**
- * Tactile frosted-glass card with cursor-reactive specular sheen (Codrops / MetaLab craft).
+ * Tactile frosted-glass card with cursor-reactive specular sheen.
  * Updates CSS custom properties directly on the DOM node with zero React re-renders.
  */
 export const SpotlightCard: React.FC<SpotlightCardProps> = ({
