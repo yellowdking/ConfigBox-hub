@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   DndContext,
   DragOverlay,
@@ -12,12 +13,14 @@ import {
   type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
+  type Modifier,
 } from '@dnd-kit/core';
 import {
   SortableContext,
   arrayMove,
   rectSortingStrategy,
 } from '@dnd-kit/sortable';
+import { getEventCoordinates } from '@dnd-kit/utilities';
 import {
   Check,
   Globe,
@@ -87,6 +90,26 @@ const kanbanCollision: CollisionDetection = (args) => {
   const pointerHits = pointerWithin(args);
   if (pointerHits.length > 0) return pointerHits;
   return rectIntersection(args);
+};
+
+const snapOverlayToCursor: Modifier = ({
+  activatorEvent,
+  activeNodeRect,
+  overlayNodeRect,
+  transform,
+}) => {
+  if (!activatorEvent || !activeNodeRect) return transform;
+  const coords = getEventCoordinates(activatorEvent);
+  if (!coords) return transform;
+  const offsetX = coords.x - activeNodeRect.left;
+  const offsetY = coords.y - activeNodeRect.top;
+  const overlayW = overlayNodeRect?.width ?? 120;
+  const overlayH = overlayNodeRect?.height ?? 38;
+  return {
+    ...transform,
+    x: transform.x + offsetX - overlayW / 2,
+    y: transform.y + offsetY - overlayH / 2,
+  };
 };
 
 interface ActiveDragState {
@@ -891,14 +914,22 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
         </section>
       </div>
 
-      <DragOverlay dropAnimation={null}>
-        {activeDrag ? (
-          <div className="px-3.5 py-2 rounded-xl bg-surface border border-accent shadow-lg text-[13.5px] font-medium text-ink inline-flex items-center gap-2 pointer-events-none">
-            <Check className="w-4 h-4 text-accent" />
-            <span className="truncate max-w-[260px]">{activeDrag.label}</span>
-          </div>
-        ) : null}
-      </DragOverlay>
+      {createPortal(
+        <DragOverlay
+          dropAnimation={null}
+          zIndex={1000}
+          modifiers={[snapOverlayToCursor]}
+          style={{ width: 'max-content', height: 'auto' }}
+        >
+          {activeDrag ? (
+            <div className="px-3.5 py-2 rounded-xl bg-surface border border-accent shadow-lg text-[13.5px] font-medium text-ink inline-flex items-center gap-2 pointer-events-none whitespace-nowrap">
+              <Check className="w-4 h-4 text-accent shrink-0" />
+              <span className="truncate max-w-[260px]">{activeDrag.label}</span>
+            </div>
+          ) : null}
+        </DragOverlay>,
+        document.body,
+      )}
     </DndContext>
   );
 };
