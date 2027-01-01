@@ -496,7 +496,7 @@ export interface NodeTableProps {
   onBindRelay: (node: ProxyNode) => void;
   onEditNode: (node: ProxyNode) => void;
   onCopyUri: (node: ProxyNode) => Promise<void>;
-  onDeleteNode: (nodeId: string) => Promise<void>;
+  onDeleteNode: (node: ProxyNode) => void;
 }
 
 export const NodeTable: React.FC<NodeTableProps> = ({
@@ -578,7 +578,7 @@ export const NodeTable: React.FC<NodeTableProps> = ({
               onBindRelay={() => onBindRelay(node)}
               onInspectEdit={() => onEditNode(node)}
               onCopyUri={() => void onCopyUri(node)}
-              onDelete={() => void onDeleteNode(node.id)}
+              onDelete={() => onDeleteNode(node)}
             />
           ))}
         </div>

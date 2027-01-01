@@ -221,6 +221,8 @@ export const NodesView: React.FC<NodesViewProps> = ({
 
   // Modals
   const [editingNode, setEditingNode] = useState<ProxyNode | null>(null);
+  const [deletingNode, setDeletingNode] = useState<ProxyNode | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
   const [relayTargetNodes, setRelayTargetNodes] = useState<ProxyNode[] | null>(null);
   const [showBatchTag, setShowBatchTag] = useState(false);
   const [showBatchRename, setShowBatchRename] = useState(false);
@@ -247,9 +249,13 @@ export const NodesView: React.FC<NodesViewProps> = ({
   }, [nodes]);
 
   useEffect(() => {
+    setConfirmBatchDelete(false);
+  }, [selectedIds]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
-        if (editingNode || relayTargetNodes || showBatchTag || showBatchRename) return;
+        if (editingNode || deletingNode || relayTargetNodes || showBatchTag || showBatchRename) return;
         e.preventDefault();
         searchRef.current?.focus();
         searchRef.current?.select();
@@ -257,7 +263,7 @@ export const NodesView: React.FC<NodesViewProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editingNode, relayTargetNodes, showBatchTag, showBatchRename]);
+  }, [editingNode, deletingNode, relayTargetNodes, showBatchTag, showBatchRename]);
 
   const protoCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -1009,9 +1015,7 @@ export const NodesView: React.FC<NodesViewProps> = ({
             onCopyUri={async (node) => {
               await handleCopyUris([node]);
             }}
-            onDeleteNode={async (id) => {
-              await onDeleteNodes([id]);
-            }}
+            onDeleteNode={(node) => setDeletingNode(node)}
           />
 
           {filteredNodes.length > visibleLimit && (
@@ -1267,6 +1271,48 @@ export const NodesView: React.FC<NodesViewProps> = ({
                 className="w-4 h-4"
               />
             </label>
+          </div>
+        </ModalShell>
+      )}
+
+      {deletingNode && (
+        <ModalShell
+          title="删除节点"
+          onClose={() => setDeletingNode(null)}
+          disabled={deletingBusy}
+          maxWidthClass="max-w-sm"
+          footer={
+            <>
+              <button
+                type="button"
+                disabled={deletingBusy}
+                onClick={() => setDeletingNode(null)}
+                className="h-9 px-4 cb-btn-ghost text-[13px] font-medium"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={deletingBusy}
+                onClick={async () => {
+                  const target = deletingNode;
+                  setDeletingBusy(true);
+                  try {
+                    const ok = await onDeleteNodes([target.id]);
+                    if (ok) setDeletingNode(null);
+                  } finally {
+                    setDeletingBusy(false);
+                  }
+                }}
+                className="h-9 px-4 rounded-lg bg-rose-600 text-white text-[13px] font-medium disabled:opacity-50"
+              >
+                {deletingBusy ? '删除中...' : '删除'}
+              </button>
+            </>
+          }
+        >
+          <div className="text-[13.5px] text-ink break-all">
+            确定删除节点「{deletingNode.name}」？
           </div>
         </ModalShell>
       )}
