@@ -33,9 +33,10 @@ import type {
 
 export interface PoolGroupItem {
   key: string;
-  tpl: ConfigTemplate;
+  tpl: ConfigTemplate | null;
   group: ProxyGroupEntry;
   ruleCount: number;
+  isCustom?: boolean;
 }
 
 function SortableSelectedGroupItem({
@@ -137,6 +138,7 @@ export interface StepGroupsPanelProps {
   templates: ConfigTemplate[];
   outputs: OutputSubscription[];
   poolGroups: PoolGroupItem[];
+  customGroupCount: number;
   selectedGroups: ProxyGroupEntry[];
   selectedGroupNames: Set<string>;
   groupSourceByName: Record<string, string>;
@@ -151,7 +153,7 @@ export interface StepGroupsPanelProps {
   onOpenCustomRules: () => void;
   onAddGroup: () => void;
   onEditGroup: (g: ProxyGroupEntry) => void;
-  onTogglePoolGroup: (tpl: ConfigTemplate, group: ProxyGroupEntry) => void;
+  onTogglePoolGroup: (tpl: ConfigTemplate | null, group: ProxyGroupEntry) => void;
   onRemoveGroup: (g: ProxyGroupEntry) => void;
   onDeleteTemplate?: (templateId: string) => Promise<void>;
   onClearSelected: () => void;
@@ -162,6 +164,7 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
   templates,
   outputs,
   poolGroups,
+  customGroupCount,
   selectedGroups,
   selectedGroupNames,
   groupSourceByName,
@@ -187,6 +190,11 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
   );
   const [confirmClearSelected, setConfirmClearSelected] = useState(false);
   const [deletingTplId, setDeletingTplId] = useState<string | null>(null);
+  const selectedByName = useMemo(() => {
+    const map = new Map<string, ProxyGroupEntry>();
+    for (const g of selectedGroups) map.set(g.name, g);
+    return map;
+  }, [selectedGroups]);
 
   const templateLabelById = useMemo(() => {
     const map = new Map<string, string>();
@@ -326,6 +334,22 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
             >
               全部来源
             </button>
+            {customGroupCount > 0 && (
+              <button
+                type="button"
+                onClick={() => onChangeSourceFilter('__CUSTOM__')}
+                className={`h-8 px-3 rounded-lg border text-[13px] font-medium transition-colors shrink-0 inline-flex items-center gap-1 ${
+                  groupSourceFilter === '__CUSTOM__'
+                    ? 'cb-badge-jade font-semibold'
+                    : 'bg-panel border-line text-muted hover:text-ink'
+                }`}
+              >
+                <span>自定义</span>
+                <span className="font-mono text-[12px] opacity-75">
+                  ({customGroupCount})
+                </span>
+              </button>
+            )}
             {templates.map((t) => {
               const label = templateLabelById.get(t.id) ?? t.name;
               const isSelected = groupSourceFilter === t.id;
@@ -397,19 +421,33 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
               暂无策略组
             </div>
           ) : (
-            poolGroups.map(({ key, tpl, group, ruleCount }) => {
+            poolGroups.map(({ key, tpl, group, ruleCount, isCustom }) => {
+              const activeSelected = selectedByName.get(group.name);
               const nameSelected = selectedGroupNames.has(group.name);
               const activeSourceId = groupSourceByName[group.name];
-              const picked = nameSelected && activeSourceId === tpl.id;
+              const picked = isCustom
+                ? nameSelected
+                : nameSelected && activeSourceId === tpl?.id;
               const otherSourceSelected =
-                nameSelected && activeSourceId !== tpl.id;
-              const sourceLabel = templateLabelById.get(tpl.id) ?? tpl.name;
+                !isCustom && nameSelected && activeSourceId !== tpl?.id;
+              const sourceLabel = isCustom
+                ? '自定义'
+                : (tpl ? templateLabelById.get(tpl.id) ?? tpl.name : '模板');
+              const displayType =
+                picked && activeSelected ? activeSelected.type : group.type;
               return (
-                <button
+                <div
                   key={key}
-                  type="button"
                   onClick={() => onTogglePoolGroup(tpl, group)}
-                  className={`px-4 py-3 rounded-xl border text-left flex items-center justify-between gap-3 transition-colors ${
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onTogglePoolGroup(tpl, group);
+                    }
+                  }}
+                  className={`px-4 py-3 rounded-xl border text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
                     picked
                       ? 'bg-accentSoft border-accent'
                       : otherSourceSelected
@@ -423,7 +461,7 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
                         {group.name}
                       </span>
                       <span className="px-2 py-0.5 rounded-md bg-soft text-[11.5px] font-mono text-muted shrink-0">
-                        {group.type}
+                        {displayType}
                       </span>
                     </div>
                     <div className="flex items-center gap-2 mt-1 text-[12.5px] text-subtle">
@@ -433,16 +471,31 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
                       )}
                     </div>
                   </div>
-                  <span
-                    className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${
-                      picked
-                        ? 'bg-accent border-accent text-onAccent'
-                        : 'bg-surface border-lineStrong'
-                    }`}
-                  >
-                    {picked && <Check className="w-4 h-4 stroke-[2.5]" />}
-                  </span>
-                </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {picked && activeSelected && (
+                      <button
+                        type="button"
+                        title="编辑策略组"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditGroup(activeSelected);
+                        }}
+                        className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-muted hover:text-accent hover:bg-surface/80 transition-colors"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                    )}
+                    <span
+                      className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${
+                        picked
+                          ? 'bg-accent border-accent text-onAccent'
+                          : 'bg-surface border-lineStrong'
+                      }`}
+                    >
+                      {picked && <Check className="w-4 h-4 stroke-[2.5]" />}
+                    </span>
+                  </div>
+                </div>
               );
             })
           )}

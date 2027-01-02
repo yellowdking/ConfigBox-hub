@@ -474,34 +474,69 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
     [selectedGroups],
   );
 
+  const customOnlyGroups = useMemo(() => {
+    const tplGroupNames = new Set<string>();
+    for (const tpl of snapshot.templates) {
+      for (const g of tpl.proxyGroups) tplGroupNames.add(g.name);
+    }
+    return selectedGroups.filter((g) => !tplGroupNames.has(g.name));
+  }, [snapshot.templates, selectedGroups]);
+
+  useEffect(() => {
+    if (groupSourceFilter === '__CUSTOM__' && customOnlyGroups.length === 0) {
+      setGroupSourceFilter('ALL');
+    }
+  }, [groupSourceFilter, customOnlyGroups.length]);
+
   const poolGroups = useMemo(() => {
     const q = groupSearch.trim().toLowerCase();
     const list: Array<{
       key: string;
-      tpl: ConfigTemplate;
+      tpl: ConfigTemplate | null;
       group: ProxyGroupEntry;
       ruleCount: number;
+      isCustom?: boolean;
     }> = [];
-    for (const tpl of snapshot.templates) {
-      if (groupSourceFilter !== 'ALL' && tpl.id !== groupSourceFilter) continue;
-      for (const group of tpl.proxyGroups) {
+    if (groupSourceFilter === 'ALL' || groupSourceFilter === '__CUSTOM__') {
+      for (const group of customOnlyGroups) {
         if (q) {
-          const hay = `${group.name} ${group.type} ${tpl.name}`.toLowerCase();
+          const hay = `${group.name} ${group.type} 自定义`.toLowerCase();
           if (!hay.includes(q)) continue;
         }
-        const ruleCount = tpl.rules.filter(
+        const ruleCount = extraRules.filter(
           (r) => r.enabled && r.target === group.name,
         ).length;
         list.push({
-          key: `${tpl.id}::${group.id}`,
-          tpl,
+          key: `custom::${group.id}`,
+          tpl: null,
           group,
           ruleCount,
+          isCustom: true,
         });
       }
     }
+    if (groupSourceFilter !== '__CUSTOM__') {
+      for (const tpl of snapshot.templates) {
+        if (groupSourceFilter !== 'ALL' && tpl.id !== groupSourceFilter) continue;
+        for (const group of tpl.proxyGroups) {
+          if (q) {
+            const hay = `${group.name} ${group.type} ${tpl.name}`.toLowerCase();
+            if (!hay.includes(q)) continue;
+          }
+          const ruleCount = tpl.rules.filter(
+            (r) => r.enabled && r.target === group.name,
+          ).length;
+          list.push({
+            key: `${tpl.id}::${group.id}`,
+            tpl,
+            group,
+            ruleCount,
+          });
+        }
+      }
+    }
     return list;
-  }, [snapshot.templates, groupSourceFilter, groupSearch]);
+  }, [snapshot.templates, customOnlyGroups, extraRules, groupSourceFilter, groupSearch]);
 
   const allPoolGroupNames = useMemo(() => {
     const set = new Set<string>();
@@ -626,8 +661,12 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
     );
   };
 
-  const togglePoolGroup = (tpl: ConfigTemplate, group: ProxyGroupEntry) => {
+  const togglePoolGroup = (tpl: ConfigTemplate | null, group: ProxyGroupEntry) => {
     const existing = selectedGroups.find((g) => g.name === group.name);
+    if (!tpl) {
+      if (existing) removeSelectedGroup(existing);
+      return;
+    }
     if (existing) {
       if (groupSourceByName[group.name] === tpl.id) {
         removeSelectedGroup(existing);
@@ -642,7 +681,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
   const handleSelectAllFromFilter = () => {
     const claimed = new Set(selectedGroupNames);
     for (const item of poolGroups) {
-      if (!claimed.has(item.group.name)) {
+      if (item.tpl && !claimed.has(item.group.name)) {
         claimed.add(item.group.name);
         addPoolGroup(item.tpl, item.group);
       }
@@ -673,6 +712,13 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
         return false;
       }
       setSelectedGroups((prev) => [...prev, saved]);
+      if (groupSourceFilter !== 'ALL' && groupSourceFilter !== '__CUSTOM__') {
+        setGroupSourceFilter('ALL');
+      }
+      if (groupSearch.trim() && !saved.name.toLowerCase().includes(groupSearch.trim().toLowerCase())) {
+        setGroupSearch('');
+      }
+      onNotify(`已添加策略组「${saved.name}」`);
       return true;
     }
     const orig = editingGroup.group!;
@@ -928,6 +974,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
             templates={snapshot.templates}
             outputs={snapshot.outputs}
             poolGroups={poolGroups}
+            customGroupCount={customOnlyGroups.length}
             selectedGroups={selectedGroups}
             selectedGroupNames={selectedGroupNames}
             groupSourceByName={groupSourceByName}
