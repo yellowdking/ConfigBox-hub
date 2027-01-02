@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -16,7 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { ProxyGroupEntry, ProxyNode } from '../../../types';
+import type { LatencyState, ProxyGroupEntry, ProxyNode } from '../../../types';
 
 export const BUILTIN_POLICIES = new Set([
   'DIRECT',
@@ -39,6 +39,7 @@ export function dedupeProxies(list: string[], selfName?: string): string[] {
 
 export interface DraggablePoolNodeProps {
   node: ProxyNode;
+  latency?: LatencyState;
   usageCount: number;
   hasGroups: boolean;
   inTargetGroup: boolean;
@@ -47,6 +48,7 @@ export interface DraggablePoolNodeProps {
 
 export const DraggablePoolNode: React.FC<DraggablePoolNodeProps> = ({
   node,
+  latency,
   usageCount,
   hasGroups,
   inTargetGroup,
@@ -92,12 +94,31 @@ export const DraggablePoolNode: React.FC<DraggablePoolNodeProps> = ({
               {node.type}
             </span>
             {node.tags[0] && (
-              <span className="px-1.5 py-[1px] rounded bg-accentSoft text-[11px] font-medium text-accentInk truncate max-w-[115px]">
+              <span className="px-1.5 py-[1px] rounded bg-accentSoft text-[11px] font-medium text-accentInk truncate max-w-[95px]">
                 {node.tags[0]}
               </span>
             )}
+            {latency && !latency.testing && (
+              typeof latency.latencyMs === 'number' ? (
+                <span
+                  className={`px-1.5 py-[1px] rounded font-mono text-[11px] font-medium tabular-nums shrink-0 ${
+                    latency.latencyMs < 200
+                      ? 'cb-badge-emerald'
+                      : latency.latencyMs < 500
+                        ? 'cb-badge-amber'
+                        : 'cb-badge-rose'
+                  }`}
+                >
+                  {latency.latencyMs}ms
+                </span>
+              ) : latency.error ? (
+                <span className="px-1.5 py-[1px] rounded cb-badge-rose text-[11px] font-medium truncate max-w-[70px]">
+                  {latency.error}
+                </span>
+              ) : null
+            )}
             {usageCount > 0 && (
-              <span className="ml-auto text-[11.5px] font-mono font-semibold text-accent">
+              <span className="ml-auto text-[11.5px] font-mono font-semibold text-accent shrink-0">
                 ×{usageCount}
               </span>
             )}
@@ -322,6 +343,7 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
   };
 
   const otherSet = useMemo(() => new Set(otherGroupNames), [otherGroupNames]);
+  const [confirmClear, setConfirmClear] = useState(false);
   const itemIds = useMemo(
     () => group.proxies.map((p) => `item::${group.id}::${encodeURIComponent(p)}`),
     [group.id, group.proxies],
@@ -425,13 +447,35 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
             <Edit3 className="w-4 h-4" />
           </button>
           {group.proxies.length > 0 && (
-            <button
-              type="button"
-              onClick={() => onClearGroup(group.id)}
-              className="h-8 md:h-7 px-2 rounded-lg text-[12px] text-muted hover:text-amber-700 dark:text-amber-300 hover:bg-amber-500/15"
-            >
-              清空
-            </button>
+            confirmClear ? (
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmClear(false);
+                    onClearGroup(group.id);
+                  }}
+                  className="h-7 px-2 rounded-lg bg-rose-600 text-white text-[11.5px] font-semibold"
+                >
+                  确认
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(false)}
+                  className="h-7 px-1.5 rounded-lg text-[11.5px] text-muted hover:bg-soft"
+                >
+                  取消
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClear(true)}
+                className="h-8 md:h-7 px-2 rounded-lg text-[12px] text-muted hover:text-amber-700 dark:text-amber-300 hover:bg-amber-500/15"
+              >
+                清空
+              </button>
+            )
           )}
           <button
             type="button"
@@ -453,7 +497,6 @@ export const SortableGroupColumn: React.FC<SortableGroupColumnProps> = ({
 
       <div
         ref={setDropRef}
-        onClick={(e) => e.stopPropagation()}
         className="p-2.5 min-h-[96px] md:max-h-[520px] md:overflow-y-auto space-y-1.5 bg-surface cursor-default"
       >
         <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>

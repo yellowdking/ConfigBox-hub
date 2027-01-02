@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import {
   formatHostPort,
   type LatencyState,
@@ -39,6 +39,7 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
   const [tagFilter, setTagFilter] = useState('全部');
   const [onlyConnected, setOnlyConnected] = useState(false);
   const [onlySelected, setOnlySelected] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const tagCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -141,7 +142,7 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
       )}
 
       {mode === 'tags' && (
-        <div className="cb-card p-4 md:overflow-y-auto flex-1">
+        <div className="cb-card p-4 overflow-y-auto flex-1">
           {tagCounts.length === 0 ? (
             <div className="py-12 text-center text-[14px] text-subtle">
               暂无节点标签
@@ -196,8 +197,17 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="搜索节点"
-                  className="cb-input w-full h-10 pl-9 pr-3 text-[14px]"
+                  className="cb-input w-full h-10 pl-9 pr-8 text-[14px]"
                 />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-subtle hover:text-ink"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
               <select
                 value={protoFilter}
@@ -258,17 +268,41 @@ export const StepNodesPanel: React.FC<StepNodesPanelProps> = ({
               >
                 全选当前 ({filteredPoolNodes.length})
               </button>
-              <button
-                type="button"
-                onClick={() => onChangeSelectedNodeIds([])}
-                className="h-9 px-3.5 cb-btn-secondary text-[13px] font-medium"
-              >
-                清空
-              </button>
+              {selectedNodeIds.length > 0 && (
+                confirmClear ? (
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmClear(false);
+                        onChangeSelectedNodeIds([]);
+                      }}
+                      className="h-9 px-3 rounded-xl bg-rose-600 text-white text-[13px] font-semibold"
+                    >
+                      确认清空
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClear(false)}
+                      className="h-9 px-2.5 cb-btn-secondary text-[13px]"
+                    >
+                      取消
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(true)}
+                    className="h-9 px-3.5 cb-btn-secondary text-[13px] font-medium"
+                  >
+                    清空
+                  </button>
+                )
+              )}
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 md:overflow-y-auto space-y-2 pr-0.5">
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
             {filteredPoolNodes.length === 0 ? (
               <div className="cb-card py-12 text-center text-[14px] text-subtle">
                 无匹配节点

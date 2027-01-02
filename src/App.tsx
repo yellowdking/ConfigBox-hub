@@ -272,6 +272,9 @@ export function App() {
   );
 
   const activeRunRef = useRef<ActiveSpeedtestRun | null>(null);
+  const snapshotSeqRef = useRef(0);
+  const [workbenchDirty, setWorkbenchDirty] = useState(false);
+  const [pendingTabSwitch, setPendingTabSwitch] = useState<AppModule | null>(null);
   const [fileDragActive, setFileDragActive] = useState(false);
   const [droppedFile, setDroppedFile] = useState<{
     name: string;
@@ -283,19 +286,31 @@ export function App() {
     id: number;
     text: string;
     isError?: boolean;
-    undoFn?: () => void | Promise<void>;
   } | null>(null);
 
   const notify = useCallback((text: string, isError = false) => {
     setToast({ id: Date.now(), text, isError });
   }, []);
 
+  const resetSessionClientState = useCallback(() => {
+    closeEventSource();
+    activeRunRef.current = null;
+    setSnapshot(null);
+    setInbox([]);
+    setLatencies({});
+    setTestingLatency(false);
+    setLatencyProgress(null);
+    setDroppedFile(null);
+    setFileDragActive(false);
+    setWorkbenchDirty(false);
+    setPendingTabSwitch(null);
+  }, []);
+
   useEffect(() => {
     if (!toast) return;
-    const durationMs = toast.undoFn ? 6000 : 2500;
     const timer = window.setTimeout(() => {
       setToast((cur) => (cur?.id === toast.id ? null : cur));
-    }, durationMs);
+    }, 2800);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -304,16 +319,14 @@ export function App() {
       const st = await authApi.status();
       setAuthStatus(st);
       if (!st.authenticated) {
-        closeEventSource();
-        setSnapshot(null);
-        setInbox([]);
+        resetSessionClientState();
       }
       return st;
     } catch (err) {
       notify(formatError(err), true);
       return null;
     }
-  }, [notify]);
+  }, [notify, resetSessionClientState]);
 
   const refreshInbox = useCallback(async () => {
     try {
@@ -325,9 +338,12 @@ export function App() {
   }, []);
 
   const refreshSnapshot = useCallback(async () => {
+    const seq = ++snapshotSeqRef.current;
     try {
       const snap = await api.getSnapshot();
-      setSnapshot(snap);
+      if (seq === snapshotSeqRef.current) {
+        setSnapshot(snap);
+      }
     } catch (err) {
       notify(formatError(err), true);
     } finally {
@@ -336,6 +352,7 @@ export function App() {
   }, [notify]);
 
   const handleAuthenticated = useCallback(async () => {
+    const seq = ++snapshotSeqRef.current;
     try {
       const st = await authApi.status();
       if (st.authenticated && st.user) {
@@ -343,14 +360,14 @@ export function App() {
           api.getSnapshot(),
           authApi.listInbox().catch(() => ({ items: [] as PushInboxItem[] })),
         ]);
-        setSnapshot(snap);
+        if (seq === snapshotSeqRef.current) {
+          setSnapshot(snap);
+        }
         setInbox(inboxRes.items);
         setAuthStatus(st);
         setLoading(false);
       } else {
-        closeEventSource();
-        setSnapshot(null);
-        setInbox([]);
+        resetSessionClientState();
         setAuthStatus(st);
         setLoading(false);
       }
@@ -358,11 +375,11 @@ export function App() {
       notify(formatError(err), true);
       setLoading(false);
     }
-  }, [notify]);
+  }, [notify, resetSessionClientState]);
 
   const handleLogout = useCallback(async () => {
     await authApi.logout().catch(() => undefined);
-    closeEventSource();
+    resetSessionClientState();
     try {
       const st = await authApi.status();
       setAuthStatus(st);
@@ -373,20 +390,16 @@ export function App() {
           : prev,
       );
     }
-    setSnapshot(null);
-    setInbox([]);
     setActiveTab('outputs');
-  }, []);
+  }, [resetSessionClientState]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      closeEventSource();
-      setSnapshot(null);
-      setInbox([]);
+      resetSessionClientState();
       void refreshAuthStatus();
     });
     return () => setUnauthorizedHandler(null);
-  }, [refreshAuthStatus]);
+  }, [refreshAuthStatus, resetSessionClientState]);
 
   useEffect(() => {
     void (async () => {
@@ -401,15 +414,7 @@ export function App() {
 
   useEffect(() => {
     if (!authStatus?.authenticated) return;
-    let unlistenSnap: (() => void) | undefined;
     let unlistenPush: (() => void) | undefined;
-    listen('snapshot-updated', () => {
-      void refreshSnapshot();
-    })
-      .then((fn) => {
-        unlistenSnap = fn;
-      })
-      .catch(() => undefined);
     listen('push-inbox-updated', () => {
       void refreshInbox();
       notify('收到新推送');
@@ -420,19 +425,21 @@ export function App() {
       .catch(() => undefined);
 
     return () => {
-      unlistenSnap?.();
       unlistenPush?.();
     };
-  }, [authStatus?.authenticated, notify, refreshInbox, refreshSnapshot]);
+  }, [authStatus?.authenticated, notify, refreshInbox]);
 
   const runSnapshotAction = useCallback(
     async (
       fn: () => Promise<WorkspaceSnapshot>,
       successMsg?: string,
     ): Promise<boolean> => {
+      const seq = ++snapshotSeqRef.current;
       try {
         const next = await fn();
-        setSnapshot(next);
+        if (seq === snapshotSeqRef.current) {
+          setSnapshot(next);
+        }
         if (successMsg) notify(successMsg);
         return true;
       } catch (err) {
@@ -441,6 +448,18 @@ export function App() {
       }
     },
     [notify],
+  );
+
+  const requestTabSwitch = useCallback(
+    (next: AppModule) => {
+      if (next === activeTab) return;
+      if (activeTab === 'outputs' && workbenchDirty) {
+        setPendingTabSwitch(next);
+        return;
+      }
+      setActiveTab(next);
+    },
+    [activeTab, workbenchDirty],
   );
 
   const handleExportUris = useCallback(
@@ -721,7 +740,12 @@ export function App() {
   );
 
   // Global drag-and-drop YAML import
+  const isWorkspaceReady = Boolean(
+    authStatus?.authenticated && authStatus?.user && snapshot,
+  );
+
   useEffect(() => {
+    if (!isWorkspaceReady) return;
     const isFileDrag = (e: DragEvent): boolean =>
       Boolean(e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files'));
 
@@ -755,7 +779,7 @@ export function App() {
       window.removeEventListener('dragleave', onDragLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, []);
+  }, [isWorkspaceReady]);
 
   const screenKey: 'boot' | 'auth' | 'workspace' =
     !authStatus || (authStatus.authenticated && !snapshot && loading)
@@ -939,7 +963,7 @@ export function App() {
         <DesktopNavRail
           items={navItems}
           activeTab={activeTab}
-          onSelect={setActiveTab}
+          onSelect={requestTabSwitch}
         />
 
         {/* Right Scrollable Workspace */}
@@ -1050,6 +1074,7 @@ export function App() {
                 onOpenClashImport={(subUrl) =>
                   api.openClashImport(subUrl).catch((err) => notify(formatError(err), true))
                 }
+                onWorkbenchDirtyChange={setWorkbenchDirty}
                 onNotify={notify}
               />
             )}
@@ -1147,12 +1172,16 @@ export function App() {
                     '已更新节点',
                   )
                 }
-                onRefreshAllExternalSubs={() =>
-                  runSnapshotAction(
+                onRefreshAllExternalSubs={async () => {
+                  const ok = await runSnapshotAction(
                     () => api.refreshAllExternalSubscriptions(),
                     '已更新全部订阅',
-                  )
-                }
+                  );
+                  if (!ok) {
+                    await refreshSnapshot();
+                  }
+                  return ok;
+                }}
                 onDeleteExternalSub={(subId, removeNodes) =>
                   runSnapshotAction(
                     () => api.deleteExternalSubscription(subId, removeNodes),
@@ -1213,22 +1242,31 @@ export function App() {
         {navItems.map((item) => {
           const Icon = item.icon;
           const isSelected = activeTab === item.key;
+          const showBadge =
+            item.key === 'push' && typeof item.count === 'number' && item.count > 0;
           return (
             <button
               key={item.key}
               type="button"
-              onClick={() => setActiveTab(item.key)}
-              className={`h-14 rounded-2xl flex flex-col items-center justify-center gap-1 transition-colors ${
+              onClick={() => requestTabSwitch(item.key)}
+              className={`relative h-14 rounded-2xl flex flex-col items-center justify-center gap-1 transition-colors ${
                 isSelected
                   ? 'cb-nav-active'
                   : 'text-muted active:bg-hover font-medium border border-transparent'
               }`}
             >
-              <Icon
-                className={`w-5 h-5 ${
-                  isSelected ? 'text-accent' : 'text-subtle'
-                }`}
-              />
+              <span className="relative inline-flex">
+                <Icon
+                  className={`w-5 h-5 ${
+                    isSelected ? 'text-accent' : 'text-subtle'
+                  }`}
+                />
+                {showBadge && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-mono font-semibold inline-flex items-center justify-center leading-none">
+                    {item.count! > 99 ? '99+' : item.count}
+                  </span>
+                )}
+              </span>
               <span className="text-[12px] leading-none">{item.label}</span>
             </button>
           );
@@ -1322,6 +1360,42 @@ export function App() {
         </div>
       )}
 
+      {/* Unsaved Workbench Navigation Switch Confirm */}
+      {pendingTabSwitch && (
+        <ModalShell
+          title="未保存改动"
+          onClose={() => setPendingTabSwitch(null)}
+          maxWidthClass="max-w-sm"
+          footer={
+            <>
+              <button
+                type="button"
+                onClick={() => setPendingTabSwitch(null)}
+                className="h-9 px-4 cb-btn-ghost text-[13.5px] font-medium"
+              >
+                继续编辑
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = pendingTabSwitch;
+                  setPendingTabSwitch(null);
+                  setWorkbenchDirty(false);
+                  setActiveTab(target);
+                }}
+                className="h-9 px-4 rounded-xl bg-rose-600 text-white text-[13.5px] font-semibold"
+              >
+                放弃并切换
+              </button>
+            </>
+          }
+        >
+          <div className="text-[14px] text-ink">
+            当前编排配置有未保存改动，切换页面将丢失这些修改。
+          </div>
+        </ModalShell>
+      )}
+
       {/* Bottom-Right Toast */}
       {toast && (
         <div
@@ -1336,19 +1410,6 @@ export function App() {
           }`}
         >
           <span>{toast.text}</span>
-          {toast.undoFn && (
-            <button
-              type="button"
-              onClick={() => {
-                const fn = toast.undoFn;
-                setToast(null);
-                if (fn) void fn();
-              }}
-              className="px-3 py-1 rounded-full cb-badge-jade text-[13px] font-semibold transition-colors"
-            >
-              撤销
-            </button>
-          )}
         </div>
       )}
     </div>

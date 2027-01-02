@@ -351,7 +351,6 @@ var containerProxyFields = map[string]struct{}{
 	"ws-headers":     {},
 	"extra-headers":  {},
 	"smux":           {},
-	"transport":      {},
 	"extra":          {},
 }
 
@@ -434,8 +433,15 @@ func normalizeProxyFields(m map[string]any) {
 				delete(m, k)
 				continue
 			}
-			if s, ok := v.(string); ok && strings.TrimSpace(s) == "" {
-				delete(m, k)
+			if s, ok := v.(string); ok {
+				trimmed := strings.TrimSpace(s)
+				if trimmed == "" {
+					delete(m, k)
+				} else if k == "reserved" {
+					m[k] = trimmed
+				} else {
+					delete(m, k)
+				}
 				continue
 			}
 			if arr, ok := v.([]any); ok {
@@ -1333,6 +1339,33 @@ func executeSpeedtest(ctx context.Context, req SpeedtestInput, out *ndjsonWriter
 	runLatencyConcurrent(ctx, req.RequestID, req.Targets, reg, latencyURL, sampleTimeout, concurrency, out)
 }
 
+func formatBuildProxyErr(err error) string {
+	if err == nil {
+		return "失败"
+	}
+	msg := strings.TrimSpace(err.Error())
+	lower := strings.ToLower(msg)
+	switch {
+	case strings.Contains(lower, "cycle"):
+		return "中转循环"
+	case strings.Contains(lower, "not found") || strings.Contains(lower, "missing"):
+		return "缺中转"
+	case strings.Contains(lower, "unsupported") || strings.Contains(lower, "unknown proxy type"):
+		return "不支持协议"
+	case strings.Contains(lower, "port") && strings.Contains(lower, "port-range"):
+		return "端口冲突"
+	default:
+		runes := []rune(msg)
+		if len(runes) > 28 {
+			return string(runes[:28]) + "…"
+		}
+		if msg == "" {
+			return "配置错误"
+		}
+		return msg
+	}
+}
+
 func displayNodeName(t TargetNode) string {
 	if n := strings.TrimSpace(t.Name); n != "" {
 		return n
@@ -1378,7 +1411,7 @@ func runLatencyConcurrent(
 
 			proxies, err := reg.buildTargetProxyCandidates(t)
 			if err != nil {
-				failMsg := "失败"
+				failMsg := formatBuildProxyErr(err)
 				out.Emit(ProgressEvent{
 					RequestID: requestID,
 					ID:        t.ID,

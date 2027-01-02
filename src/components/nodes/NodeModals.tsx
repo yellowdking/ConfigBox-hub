@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Link2, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
+import { Check, Copy, Link2, Loader2, RefreshCw, RotateCcw, Search, X } from 'lucide-react';
 import { api, formatError } from '../../api';
+import { handleYamlTabKeyDown } from '../../utils/yamlHeader';
 import {
   formatHostPort,
   isIpLiteral,
@@ -130,6 +131,51 @@ export function EditNodeModal({
     }
   };
 
+  const handleSwitchTab = async (next: 'basic' | 'yaml') => {
+    if (next === tab) return;
+    setErr('');
+    if (next === 'yaml') {
+      const cleanPort = Number(port);
+      if (
+        name.trim() &&
+        server.trim() &&
+        Number.isInteger(cleanPort) &&
+        cleanPort >= 1 &&
+        cleanPort <= 65535
+      ) {
+        try {
+          const patched = await api.patchNodeRawYaml(
+            { ...node, rawYaml },
+            name.trim(),
+            server.trim(),
+            cleanPort,
+            udp,
+            dialerProxy.trim() || null,
+          );
+          setRawYaml(patched.rawYaml);
+        } catch {
+          // Keep current rawYaml if patch fails
+        }
+      }
+      setTab('yaml');
+    } else {
+      try {
+        const parsed = await api.parseRawNodeYaml(rawYaml);
+        if (parsed.length > 0) {
+          const first = parsed[0];
+          setName(first.name);
+          setServer(first.server);
+          setPort(String(first.port));
+          setUdp(first.udp);
+          setDialerProxy(first.dialerProxy ?? '');
+        }
+      } catch {
+        // Keep current basic state if YAML is temporarily invalid
+      }
+      setTab('basic');
+    }
+  };
+
   return (
     <ModalShell
       title={node.name}
@@ -178,7 +224,7 @@ export function EditNodeModal({
               <button
                 key={k}
                 type="button"
-                onClick={() => setTab(k)}
+                onClick={() => void handleSwitchTab(k)}
                 className={`h-8 px-3.5 rounded-lg text-[13.5px] transition-colors ${
                   tab === k
                     ? 'bg-surface text-accentInk font-semibold shadow-sm'
@@ -340,8 +386,10 @@ export function EditNodeModal({
         ) : (
           <textarea
             rows={12}
+            spellCheck={false}
             value={rawYaml}
             onChange={(e) => setRawYaml(e.target.value)}
+            onKeyDown={(e) => handleYamlTabKeyDown(e, rawYaml, setRawYaml)}
             className="w-full p-3.5 cb-input font-mono text-[13px] leading-relaxed resize-y"
           />
         )}
@@ -368,16 +416,21 @@ export function BindRelayModal({
   onConfirm: (entryProxy: string | null) => Promise<boolean>;
 }) {
   const [entry, setEntry] = useState('');
+  const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
 
   const selectedNames = useMemo(
     () => new Set(selectedNodes.map((n) => n.name)),
     [selectedNodes],
   );
-  const filteredEntries = useMemo(
-    () => entryCandidates.filter((c) => !selectedNames.has(c)),
-    [entryCandidates, selectedNames],
-  );
+  const filteredEntries = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return entryCandidates.filter((c) => {
+      if (selectedNames.has(c)) return false;
+      if (!q) return true;
+      return c.toLowerCase().includes(q);
+    });
+  }, [entryCandidates, selectedNames, search]);
 
   const submit = async (val: string | null) => {
     if (saving) return;
@@ -429,6 +482,25 @@ export function BindRelayModal({
       <div className="space-y-3">
         <div className="text-[13px] font-medium text-muted">
           选择入口节点或策略组
+        </div>
+        <div className="relative">
+          <Search className="w-4 h-4 text-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="搜索入口节点或策略组"
+            className="w-full h-9 pl-9 pr-8 cb-input text-[13.5px]"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-subtle hover:text-ink"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
         <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
           {filteredEntries.map((cand) => {

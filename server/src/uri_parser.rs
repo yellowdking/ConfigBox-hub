@@ -294,7 +294,12 @@ fn parse_trojan(raw: &str) -> Result<ProxyNode, String> {
     map.insert("password".into(), Value::String(password));
     map.insert("udp".into(), Value::Bool(true));
 
-    if let Some(sni) = non_blank(parsed.query.get("sni")) {
+    if let Some(sni) = non_blank(
+        parsed
+            .query
+            .get("sni")
+            .or_else(|| parsed.query.get("peer")),
+    ) {
         map.insert("sni".into(), Value::String(sni));
     }
     if let Some(fp) = non_blank(parsed.query.get("fp")) {
@@ -302,6 +307,23 @@ fn parse_trojan(raw: &str) -> Result<ProxyNode, String> {
     }
     if let Some(alpn) = parse_alpn(parsed.query.get("alpn").map(String::as_str)) {
         map.insert("alpn".into(), alpn);
+    }
+    if parsed
+        .query
+        .get("security")
+        .is_some_and(|s| s.eq_ignore_ascii_case("reality"))
+        || parsed.query.get("pbk").is_some_and(|s| !s.trim().is_empty())
+    {
+        let mut reality = serde_yaml_ng::Mapping::new();
+        if let Some(pbk) = non_blank(parsed.query.get("pbk")) {
+            reality.insert(str_key("public-key"), Value::String(pbk));
+        }
+        if let Some(sid) = non_blank(parsed.query.get("sid")) {
+            reality.insert(str_key("short-id"), Value::String(sid));
+        }
+        if !reality.is_empty() {
+            map.insert("reality-opts".into(), Value::Mapping(reality));
+        }
     }
     if is_truthy_flag(parsed.query.get("allowInsecure"))
         || is_truthy_flag(parsed.query.get("insecure"))
@@ -553,15 +575,17 @@ fn parse_hysteria2(raw: &str) -> Result<ProxyNode, String> {
     if let Some(mport) = non_blank(parsed.query.get("mport")) {
         map.insert("ports".into(), Value::String(mport));
     }
-    if let Some(hop_iv) = non_blank(
+    if let Some(hop_raw) = non_blank(
         parsed
             .query
             .get("hop-interval")
             .or_else(|| parsed.query.get("hop_interval")),
-    )
-    .and_then(|s| s.parse::<u32>().ok())
-    {
-        map.insert("hop-interval".into(), Value::Number(hop_iv.into()));
+    ) {
+        if let Ok(hop_iv) = hop_raw.parse::<u32>() {
+            map.insert("hop-interval".into(), Value::Number(hop_iv.into()));
+        } else {
+            map.insert("hop-interval".into(), Value::String(hop_raw));
+        }
     }
     if let Some(up) = non_blank(
         parsed
@@ -679,8 +703,9 @@ fn parse_shadowsocks(raw: &str) -> Result<ProxyNode, String> {
             None => (after_at, None),
         };
         let host_port = before_query.split('/').next().unwrap_or(before_query);
-        let decoded_cred = if cred_part.contains(':') {
-            url_decode(cred_part)
+        let url_decoded_cred = url_decode(cred_part);
+        let decoded_cred = if url_decoded_cred.contains(':') {
+            url_decoded_cred
         } else {
             decode_base64(cred_part).map_err(|_| "Shadowsocks 凭证 Base64 解码失败".to_string())?
         };
@@ -1762,7 +1787,7 @@ pub fn node_to_uri(node: &ProxyNode) -> Option<String> {
                 }
             }
 
-            let obj = serde_json::json!({
+            let mut obj = serde_json::json!({
                 "v": "2",
                 "ps": name,
                 "add": server,
@@ -1779,6 +1804,9 @@ pub fn node_to_uri(node: &ProxyNode) -> Option<String> {
                 "fp": fp,
                 "alpn": alpn,
             });
+            if val_to_bool(map.get("skip-cert-verify")) == Some(true) {
+                obj["skip-cert-verify"] = serde_json::Value::Bool(true);
+            }
             let b64 = base64::engine::general_purpose::STANDARD.encode(obj.to_string().as_bytes());
             Some(format!("vmess://{b64}"))
         }
@@ -1806,9 +1834,8 @@ pub fn node_to_uri(node: &ProxyNode) -> Option<String> {
             {
                 params.push(("sni", sni));
             }
-            if let Some(fp) = val_to_string(map.get("client-fingerprint"))
-                .or_else(|| val_to_string(map.get("fingerprint")))
-                .filter(|s| !s.is_empty())
+            if let Some(fp) =
+                val_to_string(map.get("client-fingerprint")).filter(|s| !s.is_empty())
             {
                 params.push(("fp", fp));
             }
@@ -1860,6 +1887,15 @@ pub fn node_to_uri(node: &ProxyNode) -> Option<String> {
             if val_to_bool(map.get("skip-cert-verify")) == Some(true) {
                 params.push(("allowInsecure", "1".to_string()));
             }
+            if let Some(rm) = map.get("reality-opts").and_then(value_to_map) {
+                params.push(("security", "reality".to_string()));
+                if let Some(pbk) = val_to_string(rm.get("public-key")).filter(|s| !s.is_empty()) {
+                    params.push(("pbk", pbk));
+                }
+                if let Some(sid) = val_to_string(rm.get("short-id")).filter(|s| !s.is_empty()) {
+                    params.push(("sid", sid));
+                }
+            }
             extract_transport_query(&map, &mut params);
             let qs = build_query_string(&params);
             let q = if qs.is_empty() {
@@ -1895,14 +1931,16 @@ pub fn node_to_uri(node: &ProxyNode) -> Option<String> {
             {
                 params.push(("mport", mport));
             }
-            if let Some(hop_iv) = val_to_u32(map.get("hop-interval")) {
-                params.push(("hop-interval", hop_iv.to_string()));
+            if let Some(hop_iv) = val_to_string(map.get("hop-interval")).filter(|s| !s.is_empty()) {
+                params.push(("hop-interval", hop_iv));
             }
             if let Some(up) = val_to_string(map.get("up")).filter(|s| !s.is_empty()) {
-                params.push(("upmbps", up));
+                let clean = up.trim().trim_end_matches("Mbps").trim_end_matches("mbps").trim().to_string();
+                params.push(("upmbps", clean));
             }
             if let Some(down) = val_to_string(map.get("down")).filter(|s| !s.is_empty()) {
-                params.push(("downmbps", down));
+                let clean = down.trim().trim_end_matches("Mbps").trim_end_matches("mbps").trim().to_string();
+                params.push(("downmbps", clean));
             }
             if let Some(fp) = val_to_string(map.get("fingerprint")).filter(|s| !s.is_empty()) {
                 params.push(("pinSHA256", fp));
@@ -2034,6 +2072,15 @@ pub fn node_to_uri(node: &ProxyNode) -> Option<String> {
             if val_to_bool(map.get("skip-cert-verify")) == Some(true) {
                 params.push(("insecure", "1".to_string()));
             }
+            if let Some(v) = val_to_u32(map.get("idle-session-check-interval")) {
+                params.push(("idle_session_check_interval", v.to_string()));
+            }
+            if let Some(v) = val_to_u32(map.get("idle-session-timeout")) {
+                params.push(("idle_session_timeout", v.to_string()));
+            }
+            if let Some(v) = val_to_u32(map.get("min-idle-session")) {
+                params.push(("min_idle_session", v.to_string()));
+            }
             let qs = build_query_string(&params);
             let q = if qs.is_empty() {
                 String::new()
@@ -2128,6 +2175,29 @@ pub fn node_to_uri(node: &ProxyNode) -> Option<String> {
                         }
                     }
                 }
+            }
+            if let Some(allowed) = map.get("allowed-ips").and_then(|v| v.as_sequence()) {
+                let joined = allowed
+                    .iter()
+                    .filter_map(|v| val_to_string(Some(v)))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                if !joined.is_empty() {
+                    params.push(("allowed-ips", joined));
+                }
+            }
+            if let Some(dns_list) = map.get("dns").and_then(|v| v.as_sequence()) {
+                let joined = dns_list
+                    .iter()
+                    .filter_map(|v| val_to_string(Some(v)))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                if !joined.is_empty() {
+                    params.push(("dns", joined));
+                }
+            }
+            if val_to_bool(map.get("remote-dns-resolve")) == Some(true) {
+                params.push(("remote-dns-resolve", "true".to_string()));
             }
             let qs = build_query_string(&params);
             Some(format!(

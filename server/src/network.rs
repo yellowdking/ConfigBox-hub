@@ -378,7 +378,10 @@ pub async fn test_tcp_latency(
     }
 }
 
-/// Fetches a remote Clash/URI subscription with `User-Agent: clash-verge/v2.0.0`.
+const SUBSCRIPTION_USER_AGENT: &str = "clash-verge/v2.2.3 mihomo/1.19.34";
+const MAX_SUB_BODY_BYTES: usize = 20 * 1024 * 1024;
+
+/// Fetches a remote Clash/URI subscription with a Mihomo-recognized User-Agent.
 /// Returns `(body_without_bom, Option<subscription_userinfo_header>)`.
 pub async fn fetch_subscription(url: &str) -> Result<(String, Option<String>), String> {
     let clean_url = url.trim();
@@ -392,31 +395,50 @@ pub async fn fetch_subscription(url: &str) -> Result<(String, Option<String>), S
         .build()
         .map_err(|e| format!("HTTP 客户端初始化失败: {e}"))?;
 
-    let resp = match proxy_client
+    let first_attempt = proxy_client
         .get(clean_url)
-        .header("User-Agent", "clash-verge/v2.0.0")
+        .header("User-Agent", SUBSCRIPTION_USER_AGENT)
         .send()
-        .await
-    {
-        Ok(r) => r,
-        Err(first_err) => {
-            let direct_client = Client::builder()
-                .no_proxy()
-                .timeout(Duration::from_secs(25))
-                .connect_timeout(Duration::from_secs(12))
-                .build()
-                .map_err(|_| format!("订阅拉取失败: {first_err}"))?;
-            direct_client
-                .get(clean_url)
-                .header("User-Agent", "clash-verge/v2.0.0")
-                .send()
-                .await
-                .map_err(|e| format!("订阅拉取失败: {e}"))?
+        .await;
+
+    let should_fallback_direct = match &first_attempt {
+        Err(_) => true,
+        Ok(r) => matches!(r.status().as_u16(), 407 | 502 | 503),
+    };
+
+    let resp = if should_fallback_direct {
+        let direct_client = Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(25))
+            .connect_timeout(Duration::from_secs(12))
+            .build()
+            .map_err(|e| format!("订阅拉取失败: {e}"))?;
+        match direct_client
+            .get(clean_url)
+            .header("User-Agent", SUBSCRIPTION_USER_AGENT)
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(direct_err) => match first_attempt {
+                Ok(r) => r,
+                Err(first_err) => {
+                    return Err(format!("订阅拉取失败: {first_err} / {direct_err}"));
+                }
+            },
         }
+    } else {
+        first_attempt.expect("checked Ok")
     };
 
     if !resp.status().is_success() {
         return Err(format!("订阅拉取失败: HTTP {}", resp.status().as_u16()));
+    }
+
+    if let Some(len) = resp.content_length() {
+        if len as usize > MAX_SUB_BODY_BYTES {
+            return Err("订阅内容过大（超过 20 MB）".to_string());
+        }
     }
 
     let userinfo = resp
@@ -426,10 +448,14 @@ pub async fn fetch_subscription(url: &str) -> Result<(String, Option<String>), S
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
 
-    let text = resp
-        .text()
+    let bytes = resp
+        .bytes()
         .await
         .map_err(|e| format!("读取订阅内容失败: {e}"))?;
+    if bytes.len() > MAX_SUB_BODY_BYTES {
+        return Err("订阅内容过大（超过 20 MB）".to_string());
+    }
+    let text = String::from_utf8_lossy(&bytes);
     let body = text.trim_start_matches('\u{feff}').to_string();
     if body.trim().is_empty() {
         return Err("订阅返回内容为空".to_string());

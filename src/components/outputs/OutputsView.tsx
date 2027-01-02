@@ -59,6 +59,7 @@ export interface OutputsViewProps {
     alsoCreateOutput?: boolean,
   ) => Promise<boolean>;
   onOpenClashImport: (subUrl: string) => Promise<void>;
+  onWorkbenchDirtyChange?: (dirty: boolean) => void;
   onNotify: (msg: string, isError?: boolean) => void;
 }
 
@@ -76,6 +77,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
   onImportFullClashUrl,
   onImportTemplateYaml,
   onOpenClashImport,
+  onWorkbenchDirtyChange,
   onNotify,
 }) => {
   const effectivePort = snapshot.subPort || snapshot.settings.subPort || 17890;
@@ -206,7 +208,11 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
           }
           onDeleteTemplate={onDeleteTemplate}
           onOpenClashImport={onOpenClashImport}
-          onClose={() => setWorkbenchState(null)}
+          onDirtyChange={onWorkbenchDirtyChange}
+          onClose={() => {
+            onWorkbenchDirtyChange?.(false);
+            setWorkbenchState(null);
+          }}
           onNotify={onNotify}
         />
       ) : (

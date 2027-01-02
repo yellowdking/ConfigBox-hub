@@ -292,14 +292,22 @@ pub fn effective_node_raw_yaml(node: &ProxyNode) -> String {
             serde_yaml_ng::Value::String(clean_type.to_string()),
         );
     }
+    let has_port_range = yaml_codec::val_to_string(map.get("port-range"))
+        .is_some_and(|s| !s.trim().is_empty());
+    let has_peers = map
+        .get("peers")
+        .and_then(|v| v.as_sequence())
+        .is_some_and(|s| !s.is_empty());
     let clean_server = node.server.trim();
-    if !clean_server.is_empty() {
+    if !clean_server.is_empty() && (!has_peers || map.contains_key("server")) {
         map.insert(
             "server".to_string(),
             serde_yaml_ng::Value::String(clean_server.to_string()),
         );
     }
-    if node.port > 0 {
+    if has_port_range {
+        map.shift_remove("port");
+    } else if node.port > 0 && (!has_peers || map.contains_key("port")) {
         map.insert(
             "port".to_string(),
             serde_yaml_ng::Value::Number(serde_yaml_ng::Number::from(node.port)),

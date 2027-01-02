@@ -316,7 +316,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="设置新密码"
+                  placeholder="新密码（至少 6 位）"
                   className="cb-input w-full h-11 px-4 text-[15px]"
                 />
                 {error && <div className="text-[13.5px] text-danger">{error}</div>}
@@ -330,7 +330,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="设置新密码"
+                  placeholder="新密码（至少 6 位）"
                   className="cb-input w-full h-11 px-4 text-[15px]"
                 />
                 <label className="flex items-center gap-2.5 text-[13.5px] text-danger cursor-pointer">
@@ -394,7 +394,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   autoComplete={!status.initialized || mode === 'register' ? 'new-password' : 'current-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="密码"
+                  placeholder={!status.initialized || mode === 'register' ? '密码（至少 6 位）' : '密码'}
                   className="cb-input w-full h-11 px-4 text-[15px]"
                 />
                 {error && <div className="text-[13.5px] text-danger">{error}</div>}

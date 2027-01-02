@@ -278,6 +278,7 @@ const SortableCustomRuleRow: React.FC<SortableCustomRuleRowProps> = ({
                 e.preventDefault();
                 handleConfirmEdit();
               } else if (e.key === 'Escape') {
+                e.preventDefault();
                 e.stopPropagation();
                 onCancelEdit();
               }
@@ -470,6 +471,7 @@ export const CustomRulesModal: React.FC<CustomRulesModalProps> = ({
   const [batchText, setBatchText] = useState('');
   const [search, setSearch] = useState('');
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -682,20 +684,51 @@ export const CustomRulesModal: React.FC<CustomRulesModalProps> = ({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="搜索规则"
-                  className="cb-input w-full h-9 pl-8 pr-2.5 text-[13px]"
+                  className="cb-input w-full h-9 pl-8 pr-7 text-[13px]"
                 />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-subtle hover:text-ink"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
               <div className="flex items-center gap-3 text-[13px]">
                 <span className="text-subtle tabular-nums">
                   {rules.length} 条
                 </span>
-                <button
-                  type="button"
-                  onClick={() => onChange([])}
-                  className="text-subtle hover:text-danger"
-                >
-                  清空
-                </button>
+                {confirmClearAll ? (
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmClearAll(false);
+                        onChange([]);
+                      }}
+                      className="h-7 px-2.5 rounded-lg bg-rose-600 text-white text-[12px] font-semibold"
+                    >
+                      确认清空
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearAll(false)}
+                      className="h-7 px-2 rounded-lg text-[12px] text-muted hover:bg-soft"
+                    >
+                      取消
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearAll(true)}
+                    className="text-subtle hover:text-danger"
+                  >
+                    清空
+                  </button>
+                )}
               </div>
             </div>
           )}

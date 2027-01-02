@@ -48,6 +48,8 @@ export const AccountView: React.FC<AccountViewProps> = ({
   const [passkeys, setPasskeys] = useState<PasskeyItem[]>([]);
   const [pkName, setPkName] = useState('');
   const [confirmResetSub, setConfirmResetSub] = useState(false);
+  const [confirmRegenRecovery, setConfirmRegenRecovery] = useState(false);
+  const [confirmDeletePkId, setConfirmDeletePkId] = useState<string | null>(null);
 
   const loadPasskeys = useCallback(async () => {
     try {
@@ -250,15 +252,37 @@ export const AccountView: React.FC<AccountViewProps> = ({
         </div>
 
         <div className="border-t border-line pt-4 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[14px] font-medium text-ink">恢复密钥</span>
-            <button
-              type="button"
-              onClick={() => void handleRegenRecovery()}
-              className="h-9 px-3.5 cb-btn-secondary text-[13.5px]"
-            >
-              重新生成
-            </button>
+            {confirmRegenRecovery ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmRegenRecovery(false);
+                    void handleRegenRecovery();
+                  }}
+                  className="h-9 px-3 rounded-xl bg-rose-600 text-white text-[13px] font-medium"
+                >
+                  确认重新生成
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmRegenRecovery(false)}
+                  className="h-9 px-3 cb-btn-secondary text-[13px]"
+                >
+                  取消
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmRegenRecovery(true)}
+                className="h-9 px-3.5 cb-btn-secondary text-[13.5px]"
+              >
+                重新生成
+              </button>
+            )}
           </div>
           {recoveryKey && (
             <div className="cb-panel p-3 flex items-center gap-2">
@@ -300,7 +324,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
             type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="新密码"
+            placeholder="新密码（至少 6 位）"
             className="cb-input w-full h-10 px-3.5 text-[14px]"
           />
           <button
@@ -385,6 +409,16 @@ export const AccountView: React.FC<AccountViewProps> = ({
                 className="cb-input flex-1 h-10 px-3.5 font-mono text-[14px]"
               />
               <button
+                type="button"
+                onClick={() => {
+                  setTotpSetup(null);
+                  setTotpCode('');
+                }}
+                className="h-10 px-3.5 cb-btn-secondary text-[14px]"
+              >
+                取消
+              </button>
+              <button
                 type="submit"
                 disabled={totpCode.trim().length < 6}
                 className="h-10 px-5 cb-btn-primary text-[14px] font-semibold"
@@ -467,19 +501,41 @@ export const AccountView: React.FC<AccountViewProps> = ({
         ) : (
           <div className="space-y-2">
             {passkeys.map((pk) => (
-              <div key={pk.id} className="cb-panel px-3.5 py-2.5 flex items-center justify-between">
+              <div key={pk.id} className="cb-panel px-3.5 py-2.5 flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-[14px] font-medium text-ink truncate">
                     {pk.name}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void handleDeletePasskey(pk.id)}
-                  className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-subtle hover:text-danger hover:bg-dangerSoft"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                {confirmDeletePkId === pk.id ? (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmDeletePkId(null);
+                        void handleDeletePasskey(pk.id);
+                      }}
+                      className="h-8 px-2.5 rounded-lg bg-rose-600 text-white text-[12.5px] font-medium"
+                    >
+                      删除
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeletePkId(null)}
+                      className="h-8 px-2.5 cb-btn-secondary text-[12.5px]"
+                    >
+                      取消
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeletePkId(pk.id)}
+                    className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-subtle hover:text-danger hover:bg-dangerSoft shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             ))}
           </div>

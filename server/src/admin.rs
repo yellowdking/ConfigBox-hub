@@ -160,8 +160,12 @@ async fn handle_reset_password(
     headers: HeaderMap,
     Json(args): Json<ResetPasswordArgs>,
 ) -> Response {
-    if let Err(r) = require_admin(&state, &headers) {
-        return r;
+    let admin = match require_admin(&state, &headers) {
+        Ok(u) => u,
+        Err(r) => return r,
+    };
+    if admin.id == user_id {
+        return json_err(StatusCode::BAD_REQUEST, "请前往账号页修改当前管理员密码");
     }
     if let Err(e) = validate_password(&args.temp_password) {
         return json_err(StatusCode::BAD_REQUEST, e);

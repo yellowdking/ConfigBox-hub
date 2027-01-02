@@ -90,8 +90,11 @@ fn resolve_webauthn(headers: &HeaderMap) -> Result<Webauthn, String> {
             let host = headers
                 .get("x-forwarded-host")
                 .or_else(|| headers.get(header::HOST))
-                .and_then(|v| v.to_str().ok())?;
-            Some(format!("https://{}", host.trim()))
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.split(',').next())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())?;
+            Some(format!("https://{host}"))
         })
         .ok_or_else(|| "无法解析域名".to_string())?;
 

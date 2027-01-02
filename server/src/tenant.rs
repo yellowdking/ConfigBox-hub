@@ -160,6 +160,12 @@ impl TenantHub {
         if let Ok(mut map) = self.user_locks.write() {
             map.remove(user_id);
         }
+        let _ = std::fs::remove_dir_all(
+            self.data_root
+                .join("runtime")
+                .join("speedtest")
+                .join(user_id),
+        );
     }
 
     pub fn shutdown(&self) {
@@ -297,22 +303,37 @@ impl TenantHub {
         Ok(vault)
     }
 
-    pub fn save_vault(&self, user_id: &str, dek: &[u8; 32], vault: &UserVaultPayload) -> Result<(), String> {
-        let mut normalized = vault.clone();
-        Self::normalize_vault(&mut normalized);
+    fn save_vault_inner(
+        &self,
+        user_id: &str,
+        dek: &[u8; 32],
+        vault: &mut UserVaultPayload,
+        rebuild_snapshots: bool,
+    ) -> Result<Option<String>, String> {
+        Self::normalize_vault(vault);
         let json_bytes = Zeroizing::new(
-            serde_json::to_vec(&normalized).map_err(|e| format!("序列化加密库失败: {e}"))?,
+            serde_json::to_vec(vault).map_err(|e| format!("序列化加密库失败: {e}"))?,
         );
         let blob = crypto::wrap_vault_blob(dek, user_id, &json_bytes)?;
         write_bytes_atomic(&self.vault_path(user_id), &blob)?;
-        self.rebuild_encrypted_snapshots(&normalized)?;
+        if rebuild_snapshots {
+            let active_yaml = self.rebuild_encrypted_snapshots(vault)?;
+            Ok(Some(active_yaml))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub fn save_vault(&self, user_id: &str, dek: &[u8; 32], vault: &UserVaultPayload) -> Result<(), String> {
+        let mut normalized = vault.clone();
+        self.save_vault_inner(user_id, dek, &mut normalized, true)?;
         Ok(())
     }
 
     pub fn init_user_vault(&self, user_id: &str, dek: &[u8; 32], sub_secret: String) -> Result<UserVaultPayload, String> {
         let mut vault = UserVaultPayload::default();
         vault.sub_secret = sub_secret;
-        self.save_vault(user_id, dek, &vault)?;
+        self.save_vault_inner(user_id, dek, &mut vault, true)?;
         Ok(vault)
     }
 
@@ -334,8 +355,26 @@ impl TenantHub {
         let _guard = lock.lock().map_err(|_| "存储锁异常".to_string())?;
         let mut vault = self.load_vault(&ctx.user_id, &ctx.dek)?;
         let res = f(&mut vault)?;
-        self.save_vault(&ctx.user_id, &ctx.dek, &vault)?;
+        self.save_vault_inner(&ctx.user_id, &ctx.dek, &mut vault, true)?;
         Ok(res)
+    }
+
+    fn with_vault_mut_snapshot<F>(
+        &self,
+        ctx: &TenantContext,
+        rebuild_snapshots: bool,
+        f: F,
+    ) -> Result<WorkspaceSnapshot, String>
+    where
+        F: FnOnce(&mut UserVaultPayload) -> Result<(), String>,
+    {
+        let lock = self.user_lock(&ctx.user_id);
+        let _guard = lock.lock().map_err(|_| "存储锁异常".to_string())?;
+        let mut vault = self.load_vault(&ctx.user_id, &ctx.dek)?;
+        f(&mut vault)?;
+        let cached_active_yaml =
+            self.save_vault_inner(&ctx.user_id, &ctx.dek, &mut vault, rebuild_snapshots)?;
+        self.build_snapshot_from_vault(&ctx.user_id, &vault, cached_active_yaml)
     }
 
     pub fn reset_subscription_token(&self, ctx: &TenantContext) -> Result<(String, bool), String> {
@@ -349,9 +388,9 @@ impl TenantHub {
         let new_sub_id = crypto::derive_sub_id(&new_secret);
 
         vault.sub_secret = new_secret_str.clone();
-        self.db.delete_sub_snapshots(&old_sub_id)?;
+        self.save_vault_inner(&ctx.user_id, &ctx.dek, &mut vault, true)?;
         self.db.set_user_sub_id(&ctx.user_id, &new_sub_id)?;
-        self.save_vault(&ctx.user_id, &ctx.dek, &vault)?;
+        let _ = self.db.delete_sub_snapshots(&old_sub_id);
         let enabled = self
             .db
             .find_user_by_id(&ctx.user_id)?
@@ -389,36 +428,38 @@ impl TenantHub {
         }
     }
 
-    pub fn rebuild_encrypted_snapshots(&self, vault: &UserVaultPayload) -> Result<(), String> {
+    pub fn rebuild_encrypted_snapshots(&self, vault: &UserVaultPayload) -> Result<String, String> {
         let sub_secret = crypto::decode_sub_secret(&vault.sub_secret)?;
         let sub_id = crypto::derive_sub_id(&sub_secret);
         let enc_key = crypto::derive_sub_enc_key(&sub_secret);
 
-        let mut snapshots = Vec::new();
-        let active_out = vault
+        let active_id = vault
             .workspace
             .outputs
             .iter()
             .find(|o| o.id == vault.active_output_id)
-            .or_else(|| vault.workspace.outputs.first());
+            .or_else(|| vault.workspace.outputs.first())
+            .map(|o| o.id.as_str());
 
-        if let Some(active) = active_out {
-            let plain = Self::compile_snapshot_plain(&vault.workspace, active);
-            let json = Zeroizing::new(serde_json::to_vec(&plain).map_err(|e| format!("序列化快照失败: {e}"))?);
-            let key_hash = crypto::derive_sub_key_hash(&sub_secret, "active");
-            let blob = crypto::aes_gcm_encrypt(&enc_key, key_hash.as_bytes(), &json)?;
-            snapshots.push(SubSnapshotRecord { key_hash, blob });
-        }
-
+        let mut snapshots = Vec::new();
         let mut seen_hashes = HashSet::new();
-        if let Some(first) = snapshots.first() {
-            seen_hashes.insert(first.key_hash.clone());
-        }
+        let mut active_yaml = String::new();
 
         for out in &vault.workspace.outputs {
             let plain = Self::compile_snapshot_plain(&vault.workspace, out);
-            let json = Zeroizing::new(serde_json::to_vec(&plain).map_err(|e| format!("序列化快照失败: {e}"))?);
-            let mut keys = vec![out.id.as_str()];
+            let is_active = active_id == Some(out.id.as_str());
+            if is_active {
+                active_yaml = plain.yaml_content.clone();
+            }
+            let json = Zeroizing::new(
+                serde_json::to_vec(&plain).map_err(|e| format!("序列化快照失败: {e}"))?,
+            );
+
+            let mut keys: Vec<&str> = Vec::with_capacity(3);
+            if is_active {
+                keys.push("active");
+            }
+            keys.push(out.id.as_str());
             let alias = out.alias.trim();
             if !alias.is_empty() {
                 keys.push(alias);
@@ -432,24 +473,31 @@ impl TenantHub {
             }
         }
 
-        self.db.replace_sub_snapshots(&sub_id, &snapshots)
+        self.db.replace_sub_snapshots(&sub_id, &snapshots)?;
+        Ok(active_yaml)
     }
 
-    pub fn build_snapshot(&self, ctx: &TenantContext) -> Result<WorkspaceSnapshot, String> {
+    fn build_snapshot_from_vault(
+        &self,
+        user_id: &str,
+        vault: &UserVaultPayload,
+        cached_active_yaml: Option<String>,
+    ) -> Result<WorkspaceSnapshot, String> {
         let user_sub_enabled = self
             .db
-            .find_user_by_id(&ctx.user_id)?
+            .find_user_by_id(user_id)?
             .map(|u| u.sub_enabled)
             .unwrap_or(false);
-        self.with_vault_read(ctx, |vault| {
-            let active_out = vault
-                .workspace
-                .outputs
-                .iter()
-                .find(|o| o.id == vault.active_output_id)
-                .or_else(|| vault.workspace.outputs.first());
-            let active_output_id = active_out.map(|o| o.id.clone()).unwrap_or_default();
-            let compiled_yaml = active_out
+        let active_out = vault
+            .workspace
+            .outputs
+            .iter()
+            .find(|o| o.id == vault.active_output_id)
+            .or_else(|| vault.workspace.outputs.first());
+        let active_output_id = active_out.map(|o| o.id.clone()).unwrap_or_default();
+        let compiled_yaml = match cached_active_yaml {
+            Some(yaml) => yaml,
+            None => active_out
                 .map(|o| {
                     engine::compile_output_subscription_with_templates(
                         o,
@@ -457,38 +505,44 @@ impl TenantHub {
                         &vault.workspace.nodes,
                     )
                 })
-                .unwrap_or_default();
+                .unwrap_or_default(),
+        };
 
-            let mut compiled_node_counts = HashMap::new();
-            for out in &vault.workspace.outputs {
-                compiled_node_counts.insert(
-                    out.id.clone(),
-                    engine::resolve_output_nodes(out, &vault.workspace.nodes).len(),
-                );
-            }
+        let mut compiled_node_counts = HashMap::new();
+        for out in &vault.workspace.outputs {
+            compiled_node_counts.insert(
+                out.id.clone(),
+                engine::resolve_output_nodes(out, &vault.workspace.nodes).len(),
+            );
+        }
 
-            let settings = HubSettings {
-                sub_port: self.server_port,
-                sub_running: user_sub_enabled,
-                active_profile_id: active_output_id.clone(),
-                active_output_id: active_output_id.clone(),
-            };
+        let settings = HubSettings {
+            sub_port: self.server_port,
+            sub_running: user_sub_enabled,
+            active_profile_id: active_output_id.clone(),
+            active_output_id: active_output_id.clone(),
+        };
 
-            Ok(WorkspaceSnapshot {
-                nodes: vault.workspace.nodes.clone(),
-                external_subscriptions: vault.workspace.external_subscriptions.clone(),
-                templates: vault.workspace.templates.clone(),
-                outputs: vault.workspace.outputs.clone(),
-                active_output_id,
-                compiled_yaml,
-                compiled_node_counts,
-                settings,
-                sub_enabled: user_sub_enabled,
-                sub_token: vault.sub_secret.clone(),
-                sub_server_running: user_sub_enabled,
-                sub_port: self.server_port,
-                data_dir: String::new(),
-            })
+        Ok(WorkspaceSnapshot {
+            nodes: vault.workspace.nodes.clone(),
+            external_subscriptions: vault.workspace.external_subscriptions.clone(),
+            templates: vault.workspace.templates.clone(),
+            outputs: vault.workspace.outputs.clone(),
+            active_output_id,
+            compiled_yaml,
+            compiled_node_counts,
+            settings,
+            sub_enabled: user_sub_enabled,
+            sub_token: vault.sub_secret.clone(),
+            sub_server_running: user_sub_enabled,
+            sub_port: self.server_port,
+            data_dir: String::new(),
+        })
+    }
+
+    pub fn build_snapshot(&self, ctx: &TenantContext) -> Result<WorkspaceSnapshot, String> {
+        self.with_vault_read(ctx, |vault| {
+            self.build_snapshot_from_vault(&ctx.user_id, vault, None)
         })
     }
 
@@ -563,7 +617,11 @@ impl TenantHub {
             list
         } else if let Some(decoded) = uri_parser::try_decode_base64_subscription(trimmed) {
             let (list, _) = uri_parser::parse_batch_lenient(&decoded);
-            list
+            if !list.is_empty() {
+                list
+            } else {
+                engine::parse_nodes_from_yaml(&decoded, NodeSource::Custom, None)?
+            }
         } else {
             engine::parse_nodes_from_yaml(trimmed, NodeSource::Custom, None)?
         };
@@ -800,16 +858,19 @@ impl TenantHub {
         )
         .await?;
         if let Some(next_nodes) = updated_opt {
-            self.with_vault_mut(ctx, |vault| {
+            let target_ids: HashSet<String> = node_ids.into_iter().collect();
+            return self.with_vault_mut_snapshot(ctx, true, |vault| {
                 let by_id: HashMap<String, ProxyNode> =
                     next_nodes.into_iter().map(|n| (n.id.clone(), n)).collect();
                 for node in &mut vault.workspace.nodes {
-                    if let Some(updated) = by_id.get(&node.id) {
-                        *node = updated.clone();
+                    if target_ids.contains(&node.id) {
+                        if let Some(updated) = by_id.get(&node.id) {
+                            *node = updated.clone();
+                        }
                     }
                 }
                 Ok(())
-            })?;
+            });
         }
         self.build_snapshot(ctx)
     }
@@ -847,6 +908,12 @@ impl TenantHub {
             }
             if !list.is_empty() {
                 return Ok(engine::deduplicate_nodes(&list));
+            }
+            if let Ok(yaml_nodes) = engine::parse_nodes_from_yaml(&decoded, NodeSource::Custom, None)
+            {
+                if !yaml_nodes.is_empty() {
+                    return Ok(engine::deduplicate_nodes(&yaml_nodes));
+                }
             }
         }
         engine::parse_nodes_from_yaml(trimmed, NodeSource::Custom, None)
@@ -953,22 +1020,29 @@ impl TenantHub {
         ctx: &TenantContext,
         sub_id: String,
     ) -> Result<WorkspaceSnapshot, String> {
-        let mut sub = self.with_vault_read(ctx, |v| {
+        let sub_url = self.with_vault_read(ctx, |v| {
             v.workspace
                 .external_subscriptions
                 .iter()
                 .find(|s| s.id == sub_id)
-                .cloned()
+                .map(|s| s.url.clone())
                 .ok_or_else(|| "外部订阅不存在".to_string())
         })?;
-        let (raw_content, userinfo_opt) = network::fetch_subscription(&sub.url).await?;
-        if let Some(ui) = userinfo_opt {
-            sub.userinfo = ui;
-        }
-        self.with_vault_mut(ctx, |vault| {
-            engine::apply_external_subscription(&mut vault.workspace, &sub, &raw_content)
-        })?;
-        self.build_snapshot(ctx)
+        let (raw_content, userinfo_opt) = network::fetch_subscription(&sub_url).await?;
+        self.with_vault_mut_snapshot(ctx, true, |vault| {
+            let mut latest = vault
+                .workspace
+                .external_subscriptions
+                .iter()
+                .find(|s| s.id == sub_id)
+                .cloned()
+                .ok_or_else(|| "外部订阅已被删除".to_string())?;
+            if let Some(ui) = userinfo_opt {
+                latest.userinfo = ui;
+            }
+            engine::apply_external_subscription(&mut vault.workspace, &latest, &raw_content)
+                .map(|_| ())
+        })
     }
 
     pub async fn cmd_refresh_all_external_subscriptions(
@@ -987,22 +1061,73 @@ impl TenantHub {
                 subs.push(s);
             }
         }
-        let mut fetched_list = Vec::new();
-        for mut sub in subs {
-            if let Ok((raw_content, userinfo_opt)) = network::fetch_subscription(&sub.url).await {
-                if let Some(ui) = userinfo_opt {
-                    sub.userinfo = ui;
+
+        let mut join_set = JoinSet::new();
+        for sub in subs {
+            join_set.spawn(async move {
+                let res = network::fetch_subscription(&sub.url).await;
+                (sub.id, sub.name, res)
+            });
+        }
+
+        let mut fetched_list: Vec<(String, String, String, Option<String>)> = Vec::new();
+        let mut failures: Vec<String> = Vec::new();
+        while let Some(joined) = join_set.join_next().await {
+            match joined {
+                Ok((id, name, Ok((raw_content, userinfo_opt)))) => {
+                    fetched_list.push((id, name, raw_content, userinfo_opt));
                 }
-                fetched_list.push((sub, raw_content));
+                Ok((_, name, Err(err))) => {
+                    failures.push(format!("{name}: {err}"));
+                }
+                Err(_) => {
+                    failures.push("拉取任务中断".to_string());
+                }
             }
         }
-        self.with_vault_mut(ctx, |vault| {
-            for (sub, raw_content) in fetched_list {
-                let _ = engine::apply_external_subscription(&mut vault.workspace, &sub, &raw_content);
+
+        let mut ok_count = 0usize;
+        let snapshot = if !fetched_list.is_empty() {
+            self.with_vault_mut_snapshot(ctx, true, |vault| {
+                for (id, name, raw_content, userinfo_opt) in fetched_list {
+                    let Some(mut latest) = vault
+                        .workspace
+                        .external_subscriptions
+                        .iter()
+                        .find(|s| s.id == id)
+                        .cloned()
+                    else {
+                        continue;
+                    };
+                    if let Some(ui) = userinfo_opt {
+                        latest.userinfo = ui;
+                    }
+                    match engine::apply_external_subscription(
+                        &mut vault.workspace,
+                        &latest,
+                        &raw_content,
+                    ) {
+                        Ok(_) => ok_count += 1,
+                        Err(e) => failures.push(format!("{name}: {e}")),
+                    }
+                }
+                Ok(())
+            })?
+        } else {
+            self.build_snapshot(ctx)?
+        };
+
+        if !failures.is_empty() {
+            let preview = failures.iter().take(2).cloned().collect::<Vec<_>>().join("；");
+            if ok_count > 0 {
+                return Err(format!(
+                    "已更新 {ok_count} 个，{} 个失败（{preview}）",
+                    failures.len()
+                ));
             }
-            Ok(())
-        })?;
-        self.build_snapshot(ctx)
+            return Err(format!("全部更新失败（{preview}）"));
+        }
+        Ok(snapshot)
     }
 
     pub fn cmd_delete_external_subscription(
@@ -1362,13 +1487,13 @@ impl TenantHub {
             .to_string();
         output.created_at = now;
         output.updated_at = now;
-        self.with_vault_mut(ctx, |vault| {
+        self.with_vault_mut_snapshot(ctx, true, |vault| {
+            validate_output_alias(&vault.workspace.outputs, &output.alias, None)?;
             output.name = dedupe_output_name(&vault.workspace.outputs, &output.name, None);
             vault.active_output_id = output.id.clone();
             vault.workspace.outputs.push(output);
             Ok(())
-        })?;
-        self.build_snapshot(ctx)
+        })
     }
 
     pub fn cmd_update_output(&self, ctx: &TenantContext, mut output: OutputSubscription) -> Result<WorkspaceSnapshot, String> {
@@ -1385,7 +1510,8 @@ impl TenantHub {
             .to_string();
         output.updated_at = now_millis();
         output.custom_groups = engine::normalize_proxy_groups(&output.custom_groups);
-        self.with_vault_mut(ctx, |vault| {
+        self.with_vault_mut_snapshot(ctx, true, |vault| {
+            validate_output_alias(&vault.workspace.outputs, &output.alias, Some(&output.id))?;
             output.name = dedupe_output_name(&vault.workspace.outputs, &output.name, Some(&output.id));
             let tpl_id = output.template_id.trim().to_string();
             let updated_name = output.name.clone();
@@ -1414,8 +1540,7 @@ impl TenantHub {
                 }
             }
             Ok(())
-        })?;
-        self.build_snapshot(ctx)
+        })
     }
 
     pub fn cmd_delete_output(&self, ctx: &TenantContext, output_id: String) -> Result<WorkspaceSnapshot, String> {
@@ -1454,7 +1579,7 @@ impl TenantHub {
     }
 
     pub fn cmd_reorder_outputs(&self, ctx: &TenantContext, ordered_ids: Vec<String>) -> Result<WorkspaceSnapshot, String> {
-        self.with_vault_mut(ctx, |vault| {
+        self.with_vault_mut_snapshot(ctx, false, |vault| {
             let rank: HashMap<&str, usize> = ordered_ids
                 .iter()
                 .enumerate()
@@ -1470,8 +1595,7 @@ impl TenantHub {
             indexed.sort_by_key(|(r, orig, _)| (*r, *orig));
             vault.workspace.outputs = indexed.into_iter().map(|(_, _, o)| o).collect();
             Ok(())
-        })?;
-        self.build_snapshot(ctx)
+        })
     }
 
     pub fn cmd_compile_output_preview(&self, ctx: &TenantContext, output_id: String) -> Result<String, String> {
@@ -1561,16 +1685,47 @@ impl TenantHub {
                 };
             for rg in region_groups {
                 if let Some(existing) = base_groups.iter_mut().find(|g| g.name == rg.name) {
-                    existing.proxies = rg.proxies;
+                    let enabled = existing.enabled;
+                    let dialer = existing.dialer_proxy_group.clone();
+                    let mut rebuilt = engine::build_proxy_group(
+                        Some(existing.id.clone()),
+                        &existing.name,
+                        &existing.group_type,
+                        rg.proxies,
+                        existing.url.clone(),
+                        existing.interval,
+                        Some(&existing.raw_yaml),
+                        enabled,
+                    );
+                    rebuilt.dialer_proxy_group = dialer;
+                    *existing = rebuilt;
                 } else {
                     base_groups.push(rg);
                 }
             }
             if let Some(first) = base_groups.first_mut() {
+                let mut changed = false;
                 for rname in &region_names {
                     if !first.proxies.contains(rname) && first.name != *rname {
                         first.proxies.insert(0, rname.clone());
+                        changed = true;
                     }
+                }
+                if changed {
+                    let enabled = first.enabled;
+                    let dialer = first.dialer_proxy_group.clone();
+                    let mut rebuilt = engine::build_proxy_group(
+                        Some(first.id.clone()),
+                        &first.name,
+                        &first.group_type,
+                        first.proxies.clone(),
+                        first.url.clone(),
+                        first.interval,
+                        Some(&first.raw_yaml),
+                        enabled,
+                    );
+                    rebuilt.dialer_proxy_group = dialer;
+                    *first = rebuilt;
                 }
             }
             if let Some(slot) = vault.workspace.outputs.iter_mut().find(|o| o.id == output_id) {
@@ -1630,17 +1785,53 @@ impl TenantHub {
                         .iter()
                         .find(|t| t.id == active_out.template_id);
                     let eligible = engine::resolve_output_nodes(active_out, &vault.workspace.nodes);
-                    req.context_groups = engine::resolve_output_groups(active_out, tpl, &eligible);
+                    let groups = engine::resolve_output_groups(active_out, tpl, &eligible);
+                    let mut group_relay_for_node: HashMap<String, String> = HashMap::new();
+                    for g in &groups {
+                        if !g.enabled {
+                            continue;
+                        }
+                        if let Some(dp) = g
+                            .dialer_proxy_group
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty() && *s != g.name)
+                        {
+                            for member in &g.proxies {
+                                let m = member.trim();
+                                if !m.is_empty() && m != dp {
+                                    group_relay_for_node
+                                        .entry(m.to_string())
+                                        .or_insert_with(|| dp.to_string());
+                                }
+                            }
+                        }
+                    }
+                    if !group_relay_for_node.is_empty() {
+                        for n in &mut req.nodes {
+                            if n.dialer_proxy.as_deref().map(|s| s.trim().is_empty()).unwrap_or(true) {
+                                if let Some(dp) = group_relay_for_node.get(&n.name) {
+                                    n.dialer_proxy = Some(dp.clone());
+                                }
+                            }
+                        }
+                        for n in &mut req.context_proxies {
+                            if n.dialer_proxy.as_deref().map(|s| s.trim().is_empty()).unwrap_or(true) {
+                                if let Some(dp) = group_relay_for_node.get(&n.name) {
+                                    n.dialer_proxy = Some(dp.clone());
+                                }
+                            }
+                        }
+                    }
+                    req.context_groups = groups;
                 }
                 Ok(())
             })?;
         }
-        let work_dir: PathBuf = self.data_root.join("runtime").join("speedtest").join(&ctx.user_id);
-        let _ = std::fs::create_dir_all(&work_dir);
         let hub = self.clone();
         let uid = ctx.user_id.clone();
         let ctrl = self.speedtest_for_user(&ctx.user_id);
-        ctrl.run(&work_dir, req, move |ev| {
+        ctrl.run(&self.data_root, req, move |ev| {
             if let Ok(payload) = serde_json::to_value(&ev) {
                 hub.emit_user_event(&uid, "speedtest-progress", payload);
             }
@@ -1668,10 +1859,10 @@ impl SubscriptionProvider for TenantHub {
         let lookup_key = if normalized.is_empty() { "active" } else { normalized };
         let key_hash = crypto::derive_sub_key_hash(&sub_secret, lookup_key);
         let blob = self.db.get_sub_snapshot_blob(&sub_id, &key_hash).ok()??;
-        let etag = crypto::sha256_hex(&blob)[..32].to_string();
         let enc_key = crypto::derive_sub_enc_key(&sub_secret);
         let plaintext = crypto::aes_gcm_decrypt(&enc_key, key_hash.as_bytes(), &blob).ok()?;
         let plain: SubSnapshotPlain = serde_json::from_slice(&plaintext).ok()?;
+        let etag = crypto::sha256_hex(plain.yaml_content.as_bytes())[..32].to_string();
         Some(ResolvedSubscription {
             profile_name: plain.profile_name,
             yaml_content: plain.yaml_content,
@@ -1679,6 +1870,33 @@ impl SubscriptionProvider for TenantHub {
             etag,
         })
     }
+}
+
+fn validate_output_alias(
+    outputs: &[OutputSubscription],
+    alias: &str,
+    exclude_id: Option<&str>,
+) -> Result<(), String> {
+    let clean = alias.trim();
+    if clean.is_empty() {
+        return Ok(());
+    }
+    if clean.eq_ignore_ascii_case("active") {
+        return Err("路径别名不能为保留字 active".to_string());
+    }
+    if clean.contains('/') || clean.contains('\\') || clean.contains("..") {
+        return Err("路径别名不能包含斜杠或 ..".to_string());
+    }
+    let collision = outputs.iter().any(|o| {
+        if exclude_id.is_some_and(|ex| ex == o.id) {
+            return false;
+        }
+        o.alias.trim().eq_ignore_ascii_case(clean) || o.id.eq_ignore_ascii_case(clean)
+    });
+    if collision {
+        return Err(format!("路径别名「{clean}」已被其他配置占用"));
+    }
+    Ok(())
 }
 
 fn default_clone_base_name(orig_name: &str) -> String {
@@ -2014,5 +2232,30 @@ rules:
         assert!(snap6.templates.is_empty());
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_validate_output_alias_rejects_reserved_and_duplicates() {
+        let outputs = vec![
+            OutputSubscription {
+                id: "o1".into(),
+                name: "A".into(),
+                alias: "router".into(),
+                ..Default::default()
+            },
+            OutputSubscription {
+                id: "o2".into(),
+                name: "B".into(),
+                alias: String::new(),
+                ..Default::default()
+            },
+        ];
+        assert!(validate_output_alias(&outputs, "", None).is_ok());
+        assert!(validate_output_alias(&outputs, "router", Some("o1")).is_ok());
+        assert!(validate_output_alias(&outputs, "router", Some("o2")).is_err());
+        assert!(validate_output_alias(&outputs, "ROUTER", None).is_err());
+        assert!(validate_output_alias(&outputs, "active", None).is_err());
+        assert!(validate_output_alias(&outputs, "a/b", None).is_err());
+        assert!(validate_output_alias(&outputs, "o2", Some("o1")).is_err());
     }
 }

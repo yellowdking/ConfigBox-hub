@@ -120,6 +120,11 @@ function ensureEventSource(): void {
       }
     }
   };
+  es.onerror = () => {
+    if (es.readyState === EventSource.CLOSED && sharedEventSource === es) {
+      sharedEventSource = null;
+    }
+  };
   sharedEventSource = es;
 }
 

@@ -798,6 +798,16 @@ impl DbStore {
         Ok(n > 0)
     }
 
+    pub fn clear_push_inbox_for_user(&self, to_user_id: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
+        conn.execute(
+            "DELETE FROM push_inbox WHERE to_user_id = ?1",
+            params![to_user_id],
+        )
+        .map_err(|e| format!("清空推送收件箱失败: {e}"))?;
+        Ok(())
+    }
+
     // Encrypted subscription snapshots
     pub fn replace_sub_snapshots(
         &self,

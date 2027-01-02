@@ -28,9 +28,11 @@ import {
   Plus,
   Search,
   Sparkles,
+  X,
 } from 'lucide-react';
 import {
   shortId,
+  type LatencyState,
   type ProxyGroupEntry,
   type ProxyNode,
 } from '../../types';
@@ -117,9 +119,18 @@ interface ActiveDragState {
   label: string;
 }
 
+function matchesRegionKeyword(lowerName: string, keyword: string): boolean {
+  if (!/^[\x00-\x7f]{1,3}$/.test(keyword)) {
+    return lowerName.includes(keyword);
+  }
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^a-z])${escaped}([^a-z]|$)`).test(lowerName);
+}
+
 export interface StepAssignBoardProps {
   selectedGroups: ProxyGroupEntry[];
   selectedNodes: ProxyNode[];
+  latencies?: Record<string, LatencyState>;
   onChangeGroups: (next: ProxyGroupEntry[]) => void;
   onRemoveGroup: (group: ProxyGroupEntry) => void;
   onEditGroup: (group: ProxyGroupEntry) => void;
@@ -130,6 +141,7 @@ export interface StepAssignBoardProps {
 export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
   selectedGroups,
   selectedNodes,
+  latencies,
   onChangeGroups,
   onRemoveGroup,
   onEditGroup,
@@ -360,7 +372,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
       const matched = selectedNodes
         .filter((n) => {
           const lower = n.name.toLowerCase();
-          return preset.keywords.some((kw) => lower.includes(kw));
+          return preset.keywords.some((kw) => matchesRegionKeyword(lower, kw));
         })
         .map((n) => n.name);
       if (matched.length > 0) {
@@ -695,8 +707,17 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="搜索节点"
-                className="cb-input w-full h-10 pl-9 pr-3 text-[13.5px]"
+                className="cb-input w-full h-10 pl-9 pr-8 text-[13.5px]"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-subtle hover:text-ink"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-2">
@@ -735,7 +756,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
               </button>
             </div>
 
-            <div className="pt-1 flex flex-wrap gap-1.5">
+            <div className="pt-1 flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-0.5">
               {(['DIRECT', 'REJECT'] as const).map((builtin) => (
                 <DraggableRefChip
                   key={builtin}
@@ -763,7 +784,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 md:overflow-y-auto p-3 space-y-2 bg-panel">
+          <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2 bg-panel">
             {filteredNodes.length === 0 ? (
               <div className="py-12 text-center text-[13.5px] text-subtle">
                 {selectedNodes.length === 0
@@ -775,6 +796,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
                 <DraggablePoolNode
                   key={node.id}
                   node={node}
+                  latency={latencies?.[node.id]}
                   usageCount={usageCountByName.get(node.name) ?? 0}
                   hasGroups={selectedGroups.length > 0}
                   inTargetGroup={isInTargetGroup(node.name)}
@@ -787,7 +809,7 @@ export const StepAssignBoard: React.FC<StepAssignBoardProps> = ({
 
         {/* Right Kanban Area */}
         <section
-          className={`flex-1 min-w-0 min-h-0 md:overflow-y-auto p-3.5 md:p-5 space-y-3.5 ${
+          className={`flex-1 min-w-0 min-h-0 overflow-y-auto p-3.5 md:p-5 space-y-3.5 ${
             mobilePane === 'groups' ? 'block' : 'hidden md:block'
           }`}
         >

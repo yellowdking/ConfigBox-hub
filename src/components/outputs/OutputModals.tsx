@@ -215,7 +215,7 @@ export const OutputYamlModal: React.FC<OutputYamlModalProps> = ({
       disabled={saving}
       maxWidthClass="max-w-3xl"
       footer={
-        mode === 'edit' ? (
+        mode === 'edit' || dirty ? (
           <>
             {isCustomized && (
               <button
@@ -231,8 +231,11 @@ export const OutputYamlModal: React.FC<OutputYamlModalProps> = ({
                       overrideBaseYaml: '',
                       replaceBaseYaml: false,
                     })
-                    .then((res) => setYamlText(res))
-                    .catch(() => undefined);
+                    .then((res) => {
+                      setError('');
+                      setYamlText(res);
+                    })
+                    .catch((err) => setError(formatError(err)));
                 }}
                 className="h-9 px-3.5 cb-btn-secondary text-[13.5px] font-medium inline-flex items-center gap-1.5 mr-auto"
               >
@@ -298,29 +301,54 @@ export const OutputYamlModal: React.FC<OutputYamlModalProps> = ({
     >
       <div className="space-y-3">
         {onSaveOutput && (
-          <div className="inline-flex p-1 rounded-xl bg-soft border border-line">
-            <button
-              type="button"
-              onClick={() => setMode('preview')}
-              className={`px-3.5 py-1.5 rounded-lg text-[13.5px] transition-colors ${
-                mode === 'preview'
-                  ? 'bg-surface text-accentInk shadow-sm font-semibold'
-                  : 'text-muted hover:text-ink font-medium'
-              }`}
-            >
-              完整预览
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('edit')}
-              className={`px-3.5 py-1.5 rounded-lg text-[13.5px] transition-colors ${
-                mode === 'edit'
-                  ? 'bg-surface text-accentInk shadow-sm font-semibold'
-                  : 'text-muted hover:text-ink font-medium'
-              }`}
-            >
-              编辑头部
-            </button>
+          <div className="flex items-center gap-2.5">
+            <div className="inline-flex p-1 rounded-xl bg-soft border border-line">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('preview');
+                  if (dirty) {
+                    setLoading(true);
+                    setError('');
+                    void api
+                      .previewCompiledOutput({
+                        ...output,
+                        overrideBaseYaml: draftReplace ? draftBaseYaml : '',
+                        replaceBaseYaml: draftReplace,
+                      })
+                      .then((res) => setYamlText(res))
+                      .catch((err) => setError(formatError(err)))
+                      .finally(() => setLoading(false));
+                  }
+                }}
+                className={`px-3.5 py-1.5 rounded-lg text-[13.5px] transition-colors ${
+                  mode === 'preview'
+                    ? 'bg-surface text-accentInk shadow-sm font-semibold'
+                    : 'text-muted hover:text-ink font-medium'
+                }`}
+              >
+                完整预览
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setError('');
+                  setMode('edit');
+                }}
+                className={`px-3.5 py-1.5 rounded-lg text-[13.5px] transition-colors ${
+                  mode === 'edit'
+                    ? 'bg-surface text-accentInk shadow-sm font-semibold'
+                    : 'text-muted hover:text-ink font-medium'
+                }`}
+              >
+                编辑头部
+              </button>
+            </div>
+            {dirty && (
+              <span className="px-2 py-0.5 rounded-md cb-badge-amber text-[12px] font-medium">
+                未保存
+              </span>
+            )}
           </div>
         )}
 

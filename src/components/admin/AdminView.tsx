@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, Trash2 } from 'lucide-react';
+import { Copy, Eye, EyeOff, RefreshCw, Trash2 } from 'lucide-react';
 import { authApi } from '../../authApi';
 import { formatError } from '../../api';
+import { copyToClipboard } from '../../utils/clipboard';
 import { ModalShell } from '../common/ModalShell';
 import { SpotlightCard } from '../common/Motion';
 import type { AdminOverview, AdminUserMeta, AuthUser } from '../../types';
@@ -20,7 +21,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [resetTarget, setResetTarget] = useState<AdminUserMeta | null>(null);
   const [tempPassword, setTempPassword] = useState('');
+  const [showTempPassword, setShowTempPassword] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{
+    userId: string;
+    kind: 'totp' | 'passkey';
+  } | null>(null);
 
   const loadOverview = useCallback(async () => {
     try {
@@ -159,34 +165,78 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
               <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
                 {u.totpEnabled && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void authApi
-                        .adminDisableTotp(u.id)
-                        .then(() => loadOverview())
-                        .then(() => onNotify('已关闭 2FA'))
-                        .catch((err) => onNotify(formatError(err), true))
-                    }
-                    className="px-2.5 py-1 rounded-lg cb-badge-ice text-[12px]"
-                  >
-                    关闭 2FA
-                  </button>
+                  confirmAction?.userId === u.id && confirmAction.kind === 'totp' ? (
+                    <span className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void authApi
+                            .adminDisableTotp(u.id)
+                            .then(() => {
+                              setConfirmAction(null);
+                              return loadOverview();
+                            })
+                            .then(() => onNotify('已关闭 2FA'))
+                            .catch((err) => onNotify(formatError(err), true))
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[12px] font-medium"
+                      >
+                        确认关闭 2FA
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmAction(null)}
+                        className="px-2 py-1 rounded-lg cb-btn-secondary text-[12px]"
+                      >
+                        取消
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmAction({ userId: u.id, kind: 'totp' })}
+                      className="px-2.5 py-1 rounded-lg cb-badge-rose text-[12px]"
+                    >
+                      关闭 2FA
+                    </button>
+                  )
                 )}
                 {u.passkeyCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void authApi
-                        .adminClearPasskeys(u.id)
-                        .then(() => loadOverview())
-                        .then(() => onNotify('已清除 Passkey'))
-                        .catch((err) => onNotify(formatError(err), true))
-                    }
-                    className="px-2.5 py-1 rounded-lg cb-badge-ice text-[12px]"
-                  >
-                    清除 Passkey ({u.passkeyCount})
-                  </button>
+                  confirmAction?.userId === u.id && confirmAction.kind === 'passkey' ? (
+                    <span className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void authApi
+                            .adminClearPasskeys(u.id)
+                            .then(() => {
+                              setConfirmAction(null);
+                              return loadOverview();
+                            })
+                            .then(() => onNotify('已清除 Passkey'))
+                            .catch((err) => onNotify(formatError(err), true))
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[12px] font-medium"
+                      >
+                        确认清除 Passkey
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmAction(null)}
+                        className="px-2 py-1 rounded-lg cb-btn-secondary text-[12px]"
+                      >
+                        取消
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmAction({ userId: u.id, kind: 'passkey' })}
+                      className="px-2.5 py-1 rounded-lg cb-badge-rose text-[12px]"
+                    >
+                      清除 Passkey ({u.passkeyCount})
+                    </button>
+                  )
                 )}
                 {!u.totpEnabled && u.passkeyCount === 0 && (
                   <span className="text-subtle">验证：密码</span>
@@ -194,16 +244,19 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-line">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setResetTarget(u);
-                    setTempPassword('');
-                  }}
-                  className="h-9 px-3 cb-btn-secondary text-[13px] font-medium"
-                >
-                  重置密码
-                </button>
+                {!isSelf && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetTarget(u);
+                      setTempPassword('');
+                      setShowTempPassword(false);
+                    }}
+                    className="h-9 px-3 cb-btn-secondary text-[13px] font-medium"
+                  >
+                    重置密码
+                  </button>
+                )}
                 {!isSelf && (
                   <>
                     <button
@@ -319,36 +372,80 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     <td className="py-3.5 px-4 text-[13px] text-muted">
                       <div className="flex flex-wrap items-center gap-2">
                         {u.totpEnabled && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void authApi
-                                .adminDisableTotp(u.id)
-                                .then(() => loadOverview())
-                                .then(() => onNotify('已关闭 2FA'))
-                                .catch((err) => onNotify(formatError(err), true))
-                            }
-                            className="px-2.5 py-1 rounded-lg cb-badge-ice text-[12.5px]"
-                            title="点击关闭 2FA"
-                          >
-                            关闭 2FA
-                          </button>
+                          confirmAction?.userId === u.id && confirmAction.kind === 'totp' ? (
+                            <span className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void authApi
+                                    .adminDisableTotp(u.id)
+                                    .then(() => {
+                                      setConfirmAction(null);
+                                      return loadOverview();
+                                    })
+                                    .then(() => onNotify('已关闭 2FA'))
+                                    .catch((err) => onNotify(formatError(err), true))
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[12px] font-medium"
+                              >
+                                确认关闭
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmAction(null)}
+                                className="px-2 py-1 rounded-lg cb-btn-secondary text-[12px]"
+                              >
+                                取消
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmAction({ userId: u.id, kind: 'totp' })}
+                              className="px-2.5 py-1 rounded-lg cb-badge-rose text-[12.5px]"
+                              title="关闭 2FA"
+                            >
+                              关闭 2FA
+                            </button>
+                          )
                         )}
                         {u.passkeyCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void authApi
-                                .adminClearPasskeys(u.id)
-                                .then(() => loadOverview())
-                                .then(() => onNotify('已清除 Passkey'))
-                                .catch((err) => onNotify(formatError(err), true))
-                            }
-                            className="px-2.5 py-1 rounded-lg cb-badge-ice text-[12.5px]"
-                            title="点击清除 Passkey"
-                          >
-                            清除 Passkey ({u.passkeyCount})
-                          </button>
+                          confirmAction?.userId === u.id && confirmAction.kind === 'passkey' ? (
+                            <span className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void authApi
+                                    .adminClearPasskeys(u.id)
+                                    .then(() => {
+                                      setConfirmAction(null);
+                                      return loadOverview();
+                                    })
+                                    .then(() => onNotify('已清除 Passkey'))
+                                    .catch((err) => onNotify(formatError(err), true))
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[12px] font-medium"
+                              >
+                                确认清除
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmAction(null)}
+                                className="px-2 py-1 rounded-lg cb-btn-secondary text-[12px]"
+                              >
+                                取消
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmAction({ userId: u.id, kind: 'passkey' })}
+                              className="px-2.5 py-1 rounded-lg cb-badge-rose text-[12.5px]"
+                              title="清除 Passkey"
+                            >
+                              清除 Passkey ({u.passkeyCount})
+                            </button>
+                          )
                         )}
                         {!u.totpEnabled && u.passkeyCount === 0 && (
                           <span className="text-subtle">密码</span>
@@ -357,16 +454,19 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     </td>
                     <td className="py-3.5 px-5">
                       <div className="flex items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setResetTarget(u);
-                            setTempPassword('');
-                          }}
-                          className="h-9 px-3.5 cb-btn-secondary text-[13px] font-medium"
-                        >
-                          重置密码
-                        </button>
+                        {!isSelf && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetTarget(u);
+                              setTempPassword('');
+                              setShowTempPassword(false);
+                            }}
+                            className="h-9 px-3.5 cb-btn-secondary text-[13px] font-medium"
+                          >
+                            重置密码
+                          </button>
+                        )}
                         {!isSelf && (
                           <>
                             <button
@@ -456,14 +556,39 @@ export const AdminView: React.FC<AdminViewProps> = ({
           }
         >
           <form id="admin-reset-pw-form" onSubmit={handleResetPassword} className="space-y-3">
-            <input
-              type="password"
-              autoFocus
-              value={tempPassword}
-              onChange={(e) => setTempPassword(e.target.value)}
-              placeholder="设置临时密码"
-              className="cb-input w-full h-10 px-3.5 text-[14px]"
-            />
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <input
+                  type={showTempPassword ? 'text' : 'password'}
+                  autoFocus
+                  value={tempPassword}
+                  onChange={(e) => setTempPassword(e.target.value)}
+                  placeholder="临时密码（至少 6 位）"
+                  className="cb-input w-full h-10 pl-3.5 pr-9 text-[14px]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowTempPassword((v) => !v)}
+                  title={showTempPassword ? '隐藏' : '显示'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-subtle hover:text-ink"
+                >
+                  {showTempPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              <button
+                type="button"
+                disabled={!tempPassword}
+                onClick={() =>
+                  void copyToClipboard(tempPassword)
+                    .then(() => onNotify('已复制'))
+                    .catch(() => onNotify('复制失败', true))
+                }
+                title="复制临时密码"
+                className="h-10 w-10 cb-btn-secondary inline-flex items-center justify-center shrink-0"
+              >
+                <Copy className="w-4 h-4" />
+              </button>
+            </div>
           </form>
         </ModalShell>
       )}

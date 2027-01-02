@@ -1,9 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Loader2, RefreshCw, Search, Send, Trash2 } from 'lucide-react';
+import { Download, Loader2, RefreshCw, Search, Send, Trash2, X } from 'lucide-react';
 import { authApi } from '../../authApi';
 import { formatError } from '../../api';
 import { SpotlightCard } from '../common/Motion';
 import type { AuthUser, PushInboxItem, WorkspaceSnapshot } from '../../types';
+
+function formatPushTime(ms: number): string {
+  if (!ms || ms <= 0) return '';
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export interface PushViewProps {
   user: AuthUser;
@@ -34,6 +41,7 @@ export const PushView: React.FC<PushViewProps> = ({
   const [nodeSearch, setNodeSearch] = useState('');
   const [sending, setSending] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDismissId, setConfirmDismissId] = useState<string | null>(null);
 
   useEffect(() => {
     if (
@@ -204,8 +212,17 @@ export const PushView: React.FC<PushViewProps> = ({
                   value={nodeSearch}
                   onChange={(e) => setNodeSearch(e.target.value)}
                   placeholder="搜索节点"
-                  className="cb-input w-full h-9 pl-9 pr-3 text-[13.5px]"
+                  className="cb-input w-full h-9 pl-9 pr-8 text-[13.5px]"
                 />
+                {nodeSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setNodeSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-subtle hover:text-ink"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
               <div className="flex items-center justify-between px-1">
                 <span className="text-[13px] text-muted">
@@ -308,27 +325,53 @@ export const PushView: React.FC<PushViewProps> = ({
                   </div>
                   <div className="text-[13px] text-subtle mt-1">
                     来自 {item.fromUsername} · {item.nodeCount} 节点
+                    {item.createdAt ? ` · ${formatPushTime(item.createdAt)}` : ''}
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={busyId === item.id}
-                    onClick={() => void handleImport(item.id)}
-                    className="h-9 px-3.5 cb-btn-primary text-[13px] font-semibold inline-flex items-center gap-1.5"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>导入</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyId === item.id}
-                    onClick={() => void handleDismiss(item.id)}
-                    title="删除"
-                    className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-subtle hover:text-danger hover:bg-dangerSoft"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {confirmDismissId === item.id ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => {
+                          setConfirmDismissId(null);
+                          void handleDismiss(item.id);
+                        }}
+                        className="h-9 px-3 rounded-xl bg-rose-600 text-white text-[13px] font-medium"
+                      >
+                        确认删除
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDismissId(null)}
+                        className="h-9 px-3 cb-btn-secondary text-[13px]"
+                      >
+                        取消
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => void handleImport(item.id)}
+                        className="h-9 px-3.5 cb-btn-primary text-[13px] font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>导入</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => setConfirmDismissId(item.id)}
+                        title="删除"
+                        className="h-9 w-9 rounded-lg inline-flex items-center justify-center text-subtle hover:text-danger hover:bg-dangerSoft"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             ))}

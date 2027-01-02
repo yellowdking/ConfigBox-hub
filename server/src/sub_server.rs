@@ -83,7 +83,7 @@ fn build_yaml_response(sub: ResolvedSubscription, req_headers: &HeaderMap) -> Re
     );
     headers.insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static("no-store, no-cache, must-revalidate"),
+        HeaderValue::from_static("private, no-cache"),
     );
     if !sub.etag.is_empty() {
         if let Ok(val) = HeaderValue::from_str(&format!("\"{}\"", sub.etag)) {
@@ -128,8 +128,21 @@ fn build_yaml_response(sub: ResolvedSubscription, req_headers: &HeaderMap) -> Re
         headers.insert(header::CONTENT_DISPOSITION, val);
     }
 
-    let encoded_title = utf8_percent_encode(&sub.profile_name, NON_ALPHANUMERIC).to_string();
-    if let Ok(val) = HeaderValue::from_str(&encoded_title) {
+    let profile_title = if !sub.profile_name.is_empty()
+        && sub
+            .profile_name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    {
+        sub.profile_name.clone()
+    } else {
+        use base64::Engine as _;
+        format!(
+            "base64:{}",
+            base64::engine::general_purpose::STANDARD.encode(sub.profile_name.as_bytes())
+        )
+    };
+    if let Ok(val) = HeaderValue::from_str(&profile_title) {
         headers.insert(HeaderName::from_static("profile-title"), val);
     }
 

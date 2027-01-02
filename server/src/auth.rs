@@ -143,6 +143,11 @@ impl SessionStore {
         setups.remove(user_id);
     }
 
+    pub fn revoke_other_user_sessions(&self, user_id: &str, keep_sid: &str) {
+        let mut map = self.sessions.lock().expect("sessions poisoned");
+        map.retain(|k, v| v.user_id() != user_id || k == keep_sid);
+    }
+
     pub fn put_totp_setup(&self, user_id: &str, setup: PendingTotpSetup) {
         let mut setups = self.totp_setups.lock().expect("totp_setups poisoned");
         setups.insert(user_id.to_string(), setup);
@@ -160,6 +165,12 @@ impl SessionStore {
     pub fn check_rate_limit(&self, key: &str) -> Result<(), String> {
         let mut map = self.failures.lock().expect("failures poisoned");
         let cutoff = now_millis() - RATE_WINDOW_MS;
+        if map.len() > 256 {
+            map.retain(|_, v| {
+                v.retain(|&t| t > cutoff);
+                !v.is_empty()
+            });
+        }
         let list = map.entry(key.to_string()).or_default();
         list.retain(|&t| t > cutoff);
         if list.len() >= MAX_AUTH_FAILURES {
@@ -171,6 +182,12 @@ impl SessionStore {
     pub fn record_failure(&self, key: &str) {
         let mut map = self.failures.lock().expect("failures poisoned");
         let cutoff = now_millis() - RATE_WINDOW_MS;
+        if map.len() > 256 {
+            map.retain(|_, v| {
+                v.retain(|&t| t > cutoff);
+                !v.is_empty()
+            });
+        }
         let list = map.entry(key.to_string()).or_default();
         list.retain(|&t| t > cutoff);
         list.push(now_millis());
@@ -243,7 +260,10 @@ pub fn is_passkey_allowed(headers: &HeaderMap) -> bool {
             let host = headers
                 .get("x-forwarded-host")
                 .or_else(|| headers.get(header::HOST))
-                .and_then(|v| v.to_str().ok())?;
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.split(',').next())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())?;
             Some(format!("https://{}", host.trim()))
         });
     let Some(origin) = candidate else {
@@ -819,6 +839,11 @@ async fn handle_unlock_password(
         return json_err(StatusCode::BAD_REQUEST, "请使用恢复密钥或重置加密库");
     }
 
+    let rate_key = format!("unlock:{}", user.id);
+    if let Err(e) = state.sessions.check_rate_limit(&rate_key) {
+        return json_err(StatusCode::TOO_MANY_REQUESTS, e);
+    }
+
     let pw_kek = match crypto::derive_password_kek(&args.password, &user.kdf_salt) {
         Ok(k) => k,
         Err(e) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, e),
@@ -829,8 +854,12 @@ async fn handle_unlock_password(
         user.pw_wrapped_dek.as_deref().unwrap_or_default(),
     ) {
         Ok(d) => d,
-        Err(_) => return json_err(StatusCode::UNAUTHORIZED, "解锁密码错误"),
+        Err(_) => {
+            state.sessions.record_failure(&rate_key);
+            return json_err(StatusCode::UNAUTHORIZED, "解锁密码错误");
+        }
     };
+    state.sessions.clear_failures(&rate_key);
     let x_priv = match decrypt_x25519_priv(&user, &dek) {
         Ok(k) => k,
         Err(e) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, e),
@@ -977,6 +1006,9 @@ async fn handle_reset_vault(
 
     let _ = state.hub.db.delete_sub_snapshots(&user.sub_id);
     let _ = state.hub.db.clear_passkeys_for_user(&user.id);
+    let _ = state.hub.db.clear_push_inbox_for_user(&user.id);
+    state.sessions.revoke_other_user_sessions(&user.id, &sid);
+    state.hub.cleanup_user_runtime(&user.id);
     state.hub.delete_vault_file(&user.id);
 
     let auth_hash = match crypto::hash_auth_password(&args.new_password) {
@@ -1081,7 +1113,7 @@ async fn handle_change_password(
     headers: HeaderMap,
     Json(args): Json<ChangePasswordArgs>,
 ) -> Response {
-    let (_sid, user, ctx, _) = match require_unlocked(&state.hub, &state.sessions, &headers) {
+    let (sid, user, ctx, _) = match require_unlocked(&state.hub, &state.sessions, &headers) {
         Ok(v) => v,
         Err(r) => return r,
     };
@@ -1111,6 +1143,7 @@ async fn handle_change_password(
     {
         return json_err(StatusCode::INTERNAL_SERVER_ERROR, e);
     }
+    state.sessions.revoke_other_user_sessions(&user.id, &sid);
     json_ok(json!({ "updated": true }))
 }
 

@@ -364,8 +364,38 @@ func TestLatencyMode_ConcurrentBatchAndTimeoutFailFast(t *testing.T) {
 	}
 
 	cyEv, hasCy := finalByID["n_cycle"]
-	if !hasCy || cyEv.LatencyMs != nil || cyEv.Error == nil || *cyEv.Error != "失败" {
-		t.Fatalf("expected n_cycle error='失败', got %+v", cyEv)
+	if !hasCy || cyEv.LatencyMs != nil || cyEv.Error == nil || *cyEv.Error != "中转循环" {
+		t.Fatalf("expected n_cycle error='中转循环', got %+v", cyEv)
+	}
+}
+
+func TestNormalizeProxyFields_MieruTransportAndWireGuardBase64Reserved(t *testing.T) {
+	mieruMap := map[string]any{
+		"name":      "m1",
+		"type":      "mieru",
+		"server":    "1.2.3.4",
+		"port":      443,
+		"transport": "TCP",
+		"username":  "u",
+		"password":  "p",
+	}
+	normalizeProxyFields(mieruMap)
+	if got, ok := mieruMap["transport"].(string); !ok || got != "TCP" {
+		t.Fatalf("expected mieru transport='TCP' preserved, got %#v", mieruMap["transport"])
+	}
+
+	wgMap := map[string]any{
+		"name":        "wg1",
+		"type":        "wireguard",
+		"server":      "1.2.3.4",
+		"port":        2408,
+		"private-key": "priv",
+		"public-key":  "pub",
+		"reserved":    "AQID",
+	}
+	normalizeProxyFields(wgMap)
+	if got, ok := wgMap["reserved"].(string); !ok || got != "AQID" {
+		t.Fatalf("expected wireguard base64 reserved='AQID' preserved, got %#v", wgMap["reserved"])
 	}
 }
 

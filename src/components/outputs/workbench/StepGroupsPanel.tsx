@@ -185,6 +185,7 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
   const [confirmDeleteTplId, setConfirmDeleteTplId] = useState<string | null>(
     null,
   );
+  const [confirmClearSelected, setConfirmClearSelected] = useState(false);
   const [deletingTplId, setDeletingTplId] = useState<string | null>(null);
 
   const templateLabelById = useMemo(() => {
@@ -267,8 +268,17 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
                 value={groupSearch}
                 onChange={(e) => onChangeSearch(e.target.value)}
                 placeholder="搜索策略组"
-                className="cb-input w-full h-10 pl-9 pr-3 text-[14px]"
+                className="cb-input w-full h-10 pl-9 pr-8 text-[14px]"
               />
+              {groupSearch && (
+                <button
+                  type="button"
+                  onClick={() => onChangeSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-subtle hover:text-ink"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <button
@@ -381,7 +391,7 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 md:overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-2.5 content-start pr-0.5">
+        <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-2.5 content-start pr-0.5">
           {poolGroups.length === 0 ? (
             <div className="md:col-span-2 py-12 text-center text-[13.5px] text-subtle">
               暂无策略组
@@ -450,17 +460,39 @@ export const StepGroupsPanel: React.FC<StepGroupsPanelProps> = ({
             已选策略组 ({selectedGroups.length})
           </span>
           {selectedGroups.length > 0 && (
-            <button
-              type="button"
-              onClick={onClearSelected}
-              className="text-[13px] font-medium text-subtle hover:text-danger"
-            >
-              清空
-            </button>
+            confirmClearSelected ? (
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmClearSelected(false);
+                    onClearSelected();
+                  }}
+                  className="h-7 px-2.5 rounded-lg bg-rose-600 text-white text-[12px] font-semibold"
+                >
+                  确认清空
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearSelected(false)}
+                  className="h-7 px-2 rounded-lg text-[12px] text-muted hover:bg-soft"
+                >
+                  取消
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClearSelected(true)}
+                className="text-[13px] font-medium text-subtle hover:text-danger"
+              >
+                清空
+              </button>
+            )
           )}
         </div>
 
-        <div className="flex-1 min-h-0 md:overflow-y-auto p-3.5 space-y-2 bg-panel">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-2 bg-panel">
           {selectedGroups.length === 0 ? (
             <div className="py-12 text-center text-[14px] text-subtle">
               尚未选择策略组

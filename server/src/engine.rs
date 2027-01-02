@@ -910,6 +910,78 @@ pub fn remove_node_subscription(
     updated
 }
 
+fn has_non_empty_port_range(map: &YamlMap) -> bool {
+    val_to_string(map.get("port-range")).is_some_and(|s| !s.trim().is_empty())
+}
+
+fn parse_port_range_start(raw: &str) -> Option<u16> {
+    raw.split(|c| c == '-' || c == ',')
+        .next()?
+        .trim()
+        .parse::<u16>()
+        .ok()
+        .filter(|&p| p > 0)
+}
+
+fn deep_merge_yaml_value(dst: &mut Value, src: Value) {
+    match (dst, src) {
+        (Value::Mapping(dst_map), Value::Mapping(src_map)) => {
+            for (k, v) in src_map {
+                if let Some(existing) = dst_map.get_mut(&k) {
+                    deep_merge_yaml_value(existing, v);
+                } else {
+                    dst_map.insert(k, v);
+                }
+            }
+        }
+        (slot, replacement) => {
+            *slot = replacement;
+        }
+    }
+}
+
+fn split_top_level_commas(line: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth: usize = 0;
+    let mut start = 0usize;
+    for (idx, ch) in line.char_indices() {
+        match ch {
+            '(' => depth = depth.saturating_add(1),
+            ')' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                parts.push(&line[start..idx]);
+                start = idx + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&line[start..]);
+    parts
+}
+
+fn matches_region_keyword(lower_name: &str, keyword: &str) -> bool {
+    if !keyword.is_ascii() || keyword.len() > 3 {
+        return lower_name.contains(keyword);
+    }
+    let bytes = lower_name.as_bytes();
+    let kw = keyword.as_bytes();
+    if kw.is_empty() || bytes.len() < kw.len() {
+        return false;
+    }
+    let mut pos = 0usize;
+    while let Some(rel) = lower_name[pos..].find(keyword) {
+        let start = pos + rel;
+        let end = start + kw.len();
+        let left_ok = start == 0 || !bytes[start - 1].is_ascii_alphabetic();
+        let right_ok = end == bytes.len() || !bytes[end].is_ascii_alphabetic();
+        if left_ok && right_ok {
+            return true;
+        }
+        pos = start + 1;
+    }
+    false
+}
+
 pub fn compile_config(profile: &SplitProfile) -> String {
     let mut output: YamlMap = parse_map(&profile.base_config_yaml).unwrap_or_default();
 
@@ -925,23 +997,41 @@ pub fn compile_config(profile: &SplitProfile) -> String {
         .collect();
 
     let unique_nodes = deduplicate_nodes(&profile.proxies);
+    let unique_node_names: HashSet<&str> = unique_nodes.iter().map(|n| n.name.as_str()).collect();
     let mut compiled_proxies: Vec<Value> = Vec::with_capacity(unique_nodes.len());
     let mut valid_node_names: HashSet<String> =
         BUILTIN_POLICIES.iter().map(|&s| s.to_string()).collect();
 
     for node in &unique_nodes {
         let mut map = parse_map(&node.raw_yaml).unwrap_or_default();
+        let has_port_range = has_non_empty_port_range(&map);
+        let has_peers = map
+            .get("peers")
+            .and_then(|v| v.as_sequence())
+            .is_some_and(|s| !s.is_empty());
+
         map.insert("name".into(), Value::String(node.name.clone()));
         map.insert("type".into(), Value::String(node.proxy_type.clone()));
-        map.insert("server".into(), Value::String(node.server.clone()));
-        map.insert("port".into(), Value::Number(node.port.into()));
+        if !has_peers || map.contains_key("server") {
+            map.insert("server".into(), Value::String(node.server.clone()));
+        }
+        if has_port_range {
+            map.shift_remove("port");
+        } else if !has_peers || map.contains_key("port") {
+            map.insert("port".into(), Value::Number(node.port.into()));
+        }
         map.insert("udp".into(), Value::Bool(node.udp));
 
         let valid_dialer = node
             .dialer_proxy
             .as_deref()
             .map(str::trim)
-            .filter(|d| !d.is_empty() && *d != node.name && !disabled_group_names.contains(d));
+            .filter(|d| {
+                !d.is_empty()
+                    && *d != node.name
+                    && !disabled_group_names.contains(d)
+                    && (unique_node_names.contains(d) || enabled_group_names.contains(d))
+            });
 
         if let Some(dialer) = valid_dialer {
             map.insert("dialer-proxy".into(), Value::String(dialer.to_string()));
@@ -1156,12 +1246,23 @@ pub fn update_node_basic_fields(
         .filter(|d| !d.is_empty() && d != &clean_name);
 
     let mut map = parse_map(&node.raw_yaml).unwrap_or_default();
+    let has_port_range = has_non_empty_port_range(&map);
+    let has_peers = map
+        .get("peers")
+        .and_then(|v| v.as_sequence())
+        .is_some_and(|s| !s.is_empty());
     map.insert("name".into(), Value::String(clean_name.clone()));
     if !node.proxy_type.trim().is_empty() && !map.contains_key("type") {
         map.insert("type".into(), Value::String(node.proxy_type.clone()));
     }
-    map.insert("server".into(), Value::String(clean_server.clone()));
-    map.insert("port".into(), Value::Number(port.into()));
+    if !has_peers || map.contains_key("server") {
+        map.insert("server".into(), Value::String(clean_server.clone()));
+    }
+    if has_port_range {
+        map.shift_remove("port");
+    } else if !has_peers || map.contains_key("port") {
+        map.insert("port".into(), Value::Number(port.into()));
+    }
     map.insert("udp".into(), Value::Bool(udp));
 
     if let Some(ref dialer) = safe_dialer {
@@ -1298,7 +1399,7 @@ pub fn replace_node_server_with_ip(node: &ProxyNode, resolved_ip: &str) -> Proxy
         );
     }
     map.insert("server".into(), Value::String(clean_ip.to_string()));
-    if !map.contains_key("port") {
+    if !map.contains_key("port") && !has_non_empty_port_range(&map) {
         map.insert("port".into(), Value::Number(node.port.into()));
     }
     if !map.contains_key("udp") {
@@ -1523,7 +1624,7 @@ pub fn restore_node_domain(node: &ProxyNode) -> Option<ProxyNode> {
             }
         }
     }
-    if !map.contains_key("port") {
+    if !map.contains_key("port") && !has_non_empty_port_range(&map) {
         map.insert("port".into(), Value::Number(node.port.into()));
     }
     if !map.contains_key("udp") {
@@ -2630,11 +2731,33 @@ pub fn map_to_proxy_node(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "unknown".to_string());
+    let first_peer = map
+        .get("peers")
+        .and_then(|v| v.as_sequence())
+        .and_then(|seq| seq.first())
+        .and_then(value_to_map);
     let server = val_to_string(map.get("server"))
         .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            first_peer
+                .as_ref()
+                .and_then(|p| val_to_string(p.get("server")))
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        })
         .unwrap_or_default();
     let port = val_to_u16(map.get("port"))
         .filter(|&p| p > 0)
+        .or_else(|| {
+            val_to_string(map.get("port-range")).and_then(|pr| parse_port_range_start(&pr))
+        })
+        .or_else(|| {
+            first_peer
+                .as_ref()
+                .and_then(|p| val_to_u16(p.get("port")))
+                .filter(|&p| p > 0)
+        })
         .unwrap_or(443);
     let udp = val_to_bool(map.get("udp")).unwrap_or(true);
     let dialer_proxy = val_to_string(map.get("dialer-proxy"))
@@ -2706,8 +2829,8 @@ pub fn map_to_proxy_group(map: &YamlMap) -> Option<ProxyGroupEntry> {
 }
 
 pub fn parse_rule_line(line: &str) -> RuleEntry {
-    let parts: Vec<&str> = line
-        .split(',')
+    let parts: Vec<&str> = split_top_level_commas(line)
+        .into_iter()
         .map(str::trim)
         .enumerate()
         .filter_map(|(idx, s)| if idx < 3 || !s.is_empty() { Some(s) } else { None })
@@ -3147,6 +3270,34 @@ pub fn resolve_output_nodes(
         }
     }
 
+    // Transitively pull upstream `dialer-proxy` nodes from global library so chains never dangle
+    let by_name: HashMap<&str, &ProxyNode> =
+        global_nodes.iter().map(|n| (n.name.as_str(), n)).collect();
+    let mut present_names: HashSet<String> = picked.iter().map(|n| n.name.clone()).collect();
+    let mut queue: VecDeque<String> = picked
+        .iter()
+        .filter_map(|n| n.dialer_proxy.as_deref())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    while let Some(dep_name) = queue.pop_front() {
+        if present_names.contains(&dep_name) || BUILTIN_POLICIES.contains(&dep_name.as_str()) {
+            continue;
+        }
+        if let Some(dep_node) = by_name.get(dep_name.as_str()) {
+            present_names.insert(dep_node.name.clone());
+            if let Some(next_dep) = dep_node
+                .dialer_proxy
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                queue.push_back(next_dep.to_string());
+            }
+            picked.push((*dep_node).clone());
+        }
+    }
+
     picked
 }
 
@@ -3157,10 +3308,14 @@ fn sanitize_group_raw_yaml_for_compile(raw_yaml: &str) -> String {
     let Ok(mut map) = parse_map(raw_yaml) else {
         return raw_yaml.to_string();
     };
-    map.shift_remove("include-all");
-    map.shift_remove("include-all-proxies");
-    map.shift_remove("filter");
-    map.shift_remove("exclude-filter");
+    let uses_providers = map.contains_key("use")
+        || val_to_bool(map.get("include-all-providers")) == Some(true);
+    if !uses_providers {
+        map.shift_remove("include-all");
+        map.shift_remove("include-all-proxies");
+        map.shift_remove("filter");
+        map.shift_remove("exclude-filter");
+    }
     map.shift_remove("dialer-proxy-group");
     dump_map(&map)
 }
@@ -3397,7 +3552,11 @@ fn compile_output_subscription_inner(
         if let Ok(ov_map) = parse_map(&output.override_base_yaml) {
             for (k, v) in ov_map {
                 if !SPLIT_KEYS.contains(&k.as_str()) {
-                    base_map.insert(k, v);
+                    if let Some(existing) = base_map.get_mut(&k) {
+                        deep_merge_yaml_value(existing, v);
+                    } else {
+                        base_map.insert(k, v);
+                    }
                 }
             }
         }
@@ -3574,7 +3733,7 @@ pub fn auto_group_nodes_by_region(nodes: &[ProxyNode]) -> Vec<ProxyGroupEntry> {
             .iter()
             .filter(|n| {
                 let lower = n.name.to_lowercase();
-                keywords.iter().any(|kw| lower.contains(kw))
+                keywords.iter().any(|kw| matches_region_keyword(&lower, kw))
             })
             .map(|n| n.name.clone())
             .collect();
@@ -3881,9 +4040,15 @@ fn strip_dedupe_suffix(name: &str) -> Option<&str> {
 }
 
 fn endpoint_key(node: &ProxyNode) -> (String, String, u16) {
+    let host = node
+        .original_domain
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(node.server.as_str());
     (
         node.proxy_type.to_ascii_lowercase(),
-        node.server.to_ascii_lowercase(),
+        host.to_ascii_lowercase(),
         node.port,
     )
 }
@@ -6025,5 +6190,100 @@ rules:
         assert!(!replaced_yaml.contains("external-controller"));
         assert!(!replaced_yaml.contains("allow-lan"));
         assert!(!replaced_yaml.contains("- fake"));
+    }
+
+    #[test]
+    fn test_mieru_port_range_compound_rules_region_boundaries_and_dialer_pull() {
+        // 1. Mieru port-range must NOT emit conflicting `port:`
+        let mieru = uri_parser::parse_uri(
+            "mieru://user:pass@1.2.3.4:10000?transport=TCP&port-range=10000-10020#m-range",
+        )
+        .unwrap();
+        assert_eq!(mieru.port, 10000);
+        let out_m = OutputSubscription {
+            id: "o_m".to_string(),
+            name: "mieru".to_string(),
+            node_selection_mode: NodeSelectionMode::All,
+            ..Default::default()
+        };
+        let compiled_m = compile_output_subscription_with_templates(&out_m, &[], &[mieru]);
+        assert!(compiled_m.contains("port-range: 10000-10020"));
+        assert!(!compiled_m.contains("\n  port: 10000"));
+
+        // 2. Compound AND rule preserves inner commas
+        let compound = parse_rule_line("AND,((NETWORK,udp),(DST-PORT,443)),REJECT");
+        assert_eq!(compound.rule_type, "AND");
+        assert_eq!(compound.payload, "((NETWORK,udp),(DST-PORT,443))");
+        assert_eq!(compound.target, "REJECT");
+
+        // 3. Region grouping must not misclassify "Node-01", "Custom-HK", "Free-JP"
+        let n_node = ProxyNode {
+            id: "n1".into(),
+            name: "Node-01".into(),
+            ..Default::default()
+        };
+        let n_custom = ProxyNode {
+            id: "n2".into(),
+            name: "Custom-HK".into(),
+            ..Default::default()
+        };
+        let n_free = ProxyNode {
+            id: "n3".into(),
+            name: "Free-JP".into(),
+            ..Default::default()
+        };
+        let rg = auto_group_nodes_by_region(&[n_node, n_custom, n_free]);
+        assert!(!rg.iter().any(|g| g.name.contains("美国")));
+        assert!(!rg.iter().any(|g| g.name.contains("欧洲")));
+        assert!(rg.iter().any(|g| g.name.contains("香港") && g.proxies.contains(&"Custom-HK".to_string())));
+        assert!(rg.iter().any(|g| g.name.contains("日本") && g.proxies.contains(&"Free-JP".to_string())));
+
+        // 4. Selecting exit node automatically pulls its upstream dialer-proxy node
+        let entry = ProxyNode {
+            id: "n_entry".into(),
+            name: "Relay-Entry".into(),
+            proxy_type: "ss".into(),
+            server: "1.1.1.1".into(),
+            port: 8388,
+            ..Default::default()
+        };
+        let exit = ProxyNode {
+            id: "n_exit".into(),
+            name: "Exit-US".into(),
+            proxy_type: "ss".into(),
+            server: "2.2.2.2".into(),
+            port: 8388,
+            dialer_proxy: Some("Relay-Entry".into()),
+            ..Default::default()
+        };
+        let manual_out = OutputSubscription {
+            id: "o_chain".into(),
+            name: "chain".into(),
+            node_selection_mode: NodeSelectionMode::Manual,
+            selected_node_ids: vec!["n_exit".into()],
+            ..Default::default()
+        };
+        let resolved = resolve_output_nodes(&manual_out, &[entry, exit]);
+        assert_eq!(resolved.len(), 2);
+        assert!(resolved.iter().any(|n| n.name == "Relay-Entry"));
+
+        // 5. Deep merge on legacy override_base_yaml preserves sibling dns keys
+        let tpl_dns = ConfigTemplate {
+            id: "tpl_dns".into(),
+            name: "dns".into(),
+            base_config_yaml: "mixed-port: 7890\ndns:\n  enable: true\n  nameserver:\n    - 223.5.5.5\n".into(),
+            ..Default::default()
+        };
+        let out_dns = OutputSubscription {
+            id: "o_dns".into(),
+            name: "dns".into(),
+            template_id: "tpl_dns".into(),
+            override_base_yaml: "dns:\n  enhanced-mode: redir-host\n".into(),
+            replace_base_yaml: false,
+            ..Default::default()
+        };
+        let dns_yaml = compile_output_subscription_with_templates(&out_dns, &[tpl_dns], &[]);
+        assert!(dns_yaml.contains("enhanced-mode: redir-host"));
+        assert!(dns_yaml.contains("223.5.5.5"));
     }
 }

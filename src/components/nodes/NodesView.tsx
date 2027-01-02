@@ -211,6 +211,7 @@ export const NodesView: React.FC<NodesViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [protoFilter, setProtoFilter] = useState('全部');
   const [tagFilter, setTagFilter] = useState('全部');
+  const [onlyConnected, setOnlyConnected] = useState(false);
   const [nodeSort, setNodeSort] = useState<SpeedtestSort>('default');
   const [visibleLimit, setVisibleLimit] = useState(PAGE_STEP);
 
@@ -233,7 +234,8 @@ export const NodesView: React.FC<NodesViewProps> = ({
   }>({ open: false, sub: null });
   const [deletingSub, setDeletingSub] = useState<ExternalSubscription | null>(null);
   const [deleteSubRemoveNodes, setDeleteSubRemoveNodes] = useState(true);
-  const [subBusy, setSubBusy] = useState(false);
+  const [refreshingSubId, setRefreshingSubId] = useState<string | null>(null);
+  const [bulkIpBusy, setBulkIpBusy] = useState(false);
 
   useEffect(() => {
     const valid = new Set(nodes.map((n) => n.id));
@@ -309,6 +311,9 @@ export const NodesView: React.FC<NodesViewProps> = ({
       if (effectiveTag !== '全部' && !n.tags.includes(effectiveTag)) {
         return false;
       }
+      if (onlyConnected && typeof latencies[n.id]?.latencyMs !== 'number') {
+        return false;
+      }
       if (!q) return true;
       return (
         n.name.toLowerCase().includes(q) ||
@@ -317,7 +322,7 @@ export const NodesView: React.FC<NodesViewProps> = ({
       );
     });
     return sortItemsBySpeedtest(base, (n) => latencies[n.id], nodeSort);
-  }, [nodes, effectiveProto, effectiveTag, searchQuery, latencies, nodeSort]);
+  }, [nodes, effectiveProto, effectiveTag, onlyConnected, searchQuery, latencies, nodeSort]);
 
   const selectedNodes = useMemo(
     () => filteredNodes.filter((n) => selectedIds.has(n.id)),
@@ -365,6 +370,7 @@ export const NodesView: React.FC<NodesViewProps> = ({
     searchQuery.trim() === '' &&
     effectiveProto === '全部' &&
     effectiveTag === '全部' &&
+    !onlyConnected &&
     nodeSort === 'default';
 
   const tagSensors = useSensors(
@@ -507,10 +513,10 @@ export const NodesView: React.FC<NodesViewProps> = ({
             <button
               type="button"
               onClick={() => handleToggleDrawerTab('paste')}
-              className={`h-10 px-4 text-[14px] font-semibold inline-flex items-center gap-1.5 rounded-xl transition-colors ${
+              className={`h-10 px-4 text-[14px] font-semibold inline-flex items-center gap-1.5 rounded-xl transition-colors cb-btn-primary ${
                 importOpen && importTab === 'paste'
-                  ? 'cb-btn-primary'
-                  : 'cb-btn-primary'
+                  ? 'ring-2 ring-accent/35'
+                  : ''
               }`}
             >
               <Plus className="w-4 h-4" />
@@ -620,19 +626,19 @@ export const NodesView: React.FC<NodesViewProps> = ({
                     {subs.length > 0 && (
                       <button
                         type="button"
-                        disabled={subBusy}
+                        disabled={refreshingSubId !== null}
                         onClick={async () => {
-                          setSubBusy(true);
+                          setRefreshingSubId('all');
                           try {
                             await onRefreshAllExternalSubs();
                           } finally {
-                            setSubBusy(false);
+                            setRefreshingSubId(null);
                           }
                         }}
                         className="h-9 px-3.5 cb-btn-secondary text-[13px] font-medium inline-flex items-center gap-1.5"
                       >
                         <RefreshCw
-                          className={`w-3.5 h-3.5 ${subBusy ? 'animate-spin' : ''}`}
+                          className={`w-3.5 h-3.5 ${refreshingSubId === 'all' ? 'animate-spin' : ''}`}
                         />
                         <span>全部更新</span>
                       </button>
@@ -697,20 +703,24 @@ export const NodesView: React.FC<NodesViewProps> = ({
                             </span>
                             <button
                               type="button"
-                              disabled={subBusy}
+                              disabled={refreshingSubId !== null}
                               title="刷新订阅"
                               onClick={async () => {
-                                setSubBusy(true);
+                                setRefreshingSubId(sub.id);
                                 try {
                                   await onRefreshExternalSub(sub.id);
                                 } finally {
-                                  setSubBusy(false);
+                                  setRefreshingSubId(null);
                                 }
                               }}
-                              className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-accent hover:bg-accentSoft transition-colors"
+                              className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-accent hover:bg-accentSoft transition-colors disabled:opacity-45"
                             >
                               <RefreshCw
-                                className={`w-4 h-4 ${subBusy ? 'animate-spin' : ''}`}
+                                className={`w-4 h-4 ${
+                                  refreshingSubId === sub.id || refreshingSubId === 'all'
+                                    ? 'animate-spin'
+                                    : ''
+                                }`}
                               />
                             </button>
                             <button
@@ -859,6 +869,18 @@ export const NodesView: React.FC<NodesViewProps> = ({
             ))}
 
             <div className="ml-auto flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setOnlyConnected((v) => !v)}
+                className={`h-9 px-3 rounded-xl border text-[13px] font-medium transition-colors ${
+                  onlyConnected
+                    ? 'cb-badge-emerald font-semibold'
+                    : 'bg-panel border-line text-muted hover:text-ink'
+                }`}
+              >
+                仅已连通
+              </button>
+
               {filteredNodes.length > 0 && (
                 <button
                   type="button"
@@ -892,23 +914,35 @@ export const NodesView: React.FC<NodesViewProps> = ({
               {domainNodes.length > 0 && (
                 <button
                   type="button"
-                  onClick={() =>
-                    void onConvertDomainToIp(domainNodes.map((n) => n.id))
-                  }
-                  className="h-9 px-3 rounded-xl border border-line bg-surface hover:bg-panel text-[13px] font-medium text-ink inline-flex items-center gap-1.5"
+                  disabled={bulkIpBusy}
+                  onClick={async () => {
+                    setBulkIpBusy(true);
+                    try {
+                      await onConvertDomainToIp(domainNodes.map((n) => n.id));
+                    } finally {
+                      setBulkIpBusy(false);
+                    }
+                  }}
+                  className="h-9 px-3 rounded-xl border border-line bg-surface hover:bg-panel text-[13px] font-medium text-ink inline-flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  <Globe className="w-3.5 h-3.5 text-accent" />
-                  <span>转IP ({domainNodes.length})</span>
+                  <Globe className={`w-3.5 h-3.5 text-accent ${bulkIpBusy ? 'animate-spin' : ''}`} />
+                  <span>{bulkIpBusy ? '解析中...' : `转IP (${domainNodes.length})`}</span>
                 </button>
               )}
 
               {restorableNodes.length > 0 && (
                 <button
                   type="button"
-                  onClick={() =>
-                    void onRestoreDomain(restorableNodes.map((n) => n.id))
-                  }
-                  className="h-9 px-3 rounded-xl border border-line bg-surface hover:bg-panel text-[13px] font-medium text-sky-700 dark:text-sky-300 inline-flex items-center gap-1.5"
+                  disabled={bulkIpBusy}
+                  onClick={async () => {
+                    setBulkIpBusy(true);
+                    try {
+                      await onRestoreDomain(restorableNodes.map((n) => n.id));
+                    } finally {
+                      setBulkIpBusy(false);
+                    }
+                  }}
+                  className="h-9 px-3 rounded-xl border border-line bg-surface hover:bg-panel text-[13px] font-medium text-sky-700 dark:text-sky-300 inline-flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>恢复域名 ({restorableNodes.length})</span>

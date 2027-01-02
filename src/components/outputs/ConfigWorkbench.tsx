@@ -153,6 +153,7 @@ export interface ConfigWorkbenchProps {
   onSave: (output: OutputSubscription, isCreate: boolean) => Promise<boolean>;
   onDeleteTemplate?: (templateId: string) => Promise<boolean>;
   onOpenClashImport: (subUrl: string) => Promise<void>;
+  onDirtyChange?: (dirty: boolean) => void;
   onClose: () => void;
   onNotify: (msg: string, isError?: boolean) => void;
 }
@@ -165,6 +166,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
   onSave,
   onDeleteTemplate,
   onOpenClashImport,
+  onDirtyChange,
   onClose,
   onNotify,
 }) => {
@@ -324,29 +326,25 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
   );
 
   useEffect(() => {
-    const allNodeNames = new Set(snapshot.nodes.map((n) => n.name));
-    const eligibleNames = new Set(eligibleNodes.map((n) => n.name));
-    setSelectedGroups((prev) => {
-      const groupNames = new Set(prev.map((g) => g.name));
-      let changed = false;
-      const next = prev.map((g) => {
-        const kept = g.proxies.filter((m) => {
-          if (BUILTIN_POLICIES.has(m) || groupNames.has(m)) return true;
-          if (allNodeNames.has(m)) return eligibleNames.has(m);
-          return true;
-        });
-        if (kept.length !== g.proxies.length) {
-          changed = true;
-          return { ...g, proxies: kept };
-        }
-        return g;
-      });
-      return changed ? next : prev;
-    });
-  }, [eligibleNodes, snapshot.nodes]);
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isDirty]);
 
   const buildDraftOutput = (): OutputSubscription => {
     const now = Date.now();
+    const allNodeNames = new Set(snapshot.nodes.map((n) => n.name));
+    const eligibleNames = new Set(eligibleNodes.map((n) => n.name));
+    const groupNames = new Set(selectedGroups.map((g) => g.name));
     return {
       id: draftId,
       name: name.trim() || '新配置',
@@ -356,10 +354,17 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
       selectedTags,
       selectedNodeIds,
       groupMode: 'board',
-      customGroups: selectedGroups.map((g) => ({
-        ...g,
-        proxies: dedupeProxies(g.proxies, g.name),
-      })),
+      customGroups: selectedGroups.map((g) => {
+        const kept = g.proxies.filter((m) => {
+          if (BUILTIN_POLICIES.has(m) || groupNames.has(m)) return true;
+          if (allNodeNames.has(m)) return eligibleNames.has(m);
+          return true;
+        });
+        return {
+          ...g,
+          proxies: dedupeProxies(kept, g.name),
+        };
+      }),
       overrideBaseYaml,
       replaceBaseYaml,
       extraRules,
@@ -404,6 +409,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        if (editingGroup || customRulesOpen || confirmExitOpen || qrOpen) return;
         e.preventDefault();
         void persistDraft(false);
       }
@@ -802,7 +808,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
   }, [step, selectedGroups.length, eligibleNodes.length]);
 
   return (
-    <div className="cb-card cb-card-glow flex flex-col overflow-hidden min-h-[calc(100dvh-148px)] md:h-[calc(100dvh-100px)]">
+    <div className="cb-card cb-card-glow flex flex-col overflow-hidden h-[calc(100dvh-132px)] md:h-[calc(100dvh-100px)]">
       {/* Top Bar */}
       <div className="shrink-0 px-3.5 py-3 md:px-5 bg-surface border-b border-line flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5">
         <div className="flex items-center justify-between gap-2.5 min-w-0 xl:flex-1">
@@ -968,6 +974,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
           <StepAssignBoard
             selectedGroups={selectedGroups}
             selectedNodes={eligibleNodes}
+            latencies={latencies}
             onChangeGroups={setSelectedGroups}
             onRemoveGroup={removeSelectedGroup}
             onEditGroup={(g) => setEditingGroup({ group: g, isNew: false })}

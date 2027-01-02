@@ -38,7 +38,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !disabled) {
+      if (e.key === 'Escape' && !disabled && !e.defaultPrevented) {
         e.preventDefault();
         triggerClose();
       }
