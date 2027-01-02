@@ -47,6 +47,7 @@ export const AccountView: React.FC<AccountViewProps> = ({
 
   const [passkeys, setPasskeys] = useState<PasskeyItem[]>([]);
   const [pkName, setPkName] = useState('');
+  const [upgradingPkId, setUpgradingPkId] = useState<string | null>(null);
   const [confirmResetSub, setConfirmResetSub] = useState(false);
   const [confirmRegenRecovery, setConfirmRegenRecovery] = useState(false);
   const [confirmDeletePkId, setConfirmDeletePkId] = useState<string | null>(null);
@@ -118,12 +119,26 @@ export const AccountView: React.FC<AccountViewProps> = ({
 
   const handleAddPasskey = async () => {
     try {
-      await authApi.registerPasskey(pkName.trim() || 'Passkey');
+      const created = await authApi.registerPasskey(pkName.trim() || 'Passkey');
       setPkName('');
       await loadPasskeys();
-      onNotify('已添加 Passkey');
+      onNotify(created.hasPrf ? '已添加 Passkey（支持免密）' : '已添加 Passkey');
     } catch (err) {
       onNotify(formatError(err), true);
+    }
+  };
+
+  const handleEnablePasskeyPrf = async (id: string) => {
+    if (upgradingPkId) return;
+    setUpgradingPkId(id);
+    try {
+      await authApi.enablePasskeyPrf(id);
+      await loadPasskeys();
+      onNotify('已启用免密登录');
+    } catch (err) {
+      onNotify(formatError(err), true);
+    } finally {
+      setUpgradingPkId(null);
     }
   };
 
@@ -502,40 +517,57 @@ export const AccountView: React.FC<AccountViewProps> = ({
           <div className="space-y-2">
             {passkeys.map((pk) => (
               <div key={pk.id} className="cb-panel px-3.5 py-2.5 flex items-center justify-between gap-2">
-                <div className="min-w-0">
+                <div className="min-w-0 flex items-center gap-2">
                   <div className="text-[14px] font-medium text-ink truncate">
                     {pk.name}
                   </div>
+                  {pk.hasPrf && (
+                    <span className="px-2 py-0.5 rounded-md cb-badge-emerald text-[11.5px] font-medium shrink-0">
+                      免密
+                    </span>
+                  )}
                 </div>
-                {confirmDeletePkId === pk.id ? (
-                  <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {!pk.hasPrf && passkeyAllowed && confirmDeletePkId !== pk.id && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setConfirmDeletePkId(null);
-                        void handleDeletePasskey(pk.id);
-                      }}
-                      className="h-8 px-2.5 rounded-lg bg-rose-600 text-white text-[12.5px] font-medium"
+                      disabled={upgradingPkId !== null}
+                      onClick={() => void handleEnablePasskeyPrf(pk.id)}
+                      className="h-8 px-2.5 cb-btn-secondary text-[12.5px] font-medium"
                     >
-                      删除
+                      {upgradingPkId === pk.id ? '验证中...' : '启用免密'}
                     </button>
+                  )}
+                  {confirmDeletePkId === pk.id ? (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmDeletePkId(null);
+                          void handleDeletePasskey(pk.id);
+                        }}
+                        className="h-8 px-2.5 rounded-lg bg-rose-600 text-white text-[12.5px] font-medium"
+                      >
+                        删除
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeletePkId(null)}
+                        className="h-8 px-2.5 cb-btn-secondary text-[12.5px]"
+                      >
+                        取消
+                      </button>
+                    </div>
+                  ) : (
                     <button
                       type="button"
-                      onClick={() => setConfirmDeletePkId(null)}
-                      className="h-8 px-2.5 cb-btn-secondary text-[12.5px]"
+                      onClick={() => setConfirmDeletePkId(pk.id)}
+                      className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-subtle hover:text-danger hover:bg-dangerSoft shrink-0"
                     >
-                      取消
+                      <Trash2 className="w-4 h-4" />
                     </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeletePkId(pk.id)}
-                    className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-subtle hover:text-danger hover:bg-dangerSoft shrink-0"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
+                  )}
+                </div>
               </div>
             ))}
           </div>

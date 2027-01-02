@@ -652,6 +652,22 @@ impl DbStore {
         Ok(())
     }
 
+    pub fn set_passkey_prf_wrapped_dek(
+        &self,
+        user_id: &str,
+        passkey_id: &str,
+        wrapped: &[u8],
+    ) -> Result<bool, String> {
+        let conn = self.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
+        let n = conn
+            .execute(
+                "UPDATE passkeys SET prf_wrapped_dek = ?1, last_used_at = ?2 WHERE user_id = ?3 AND id = ?4",
+                params![wrapped, now_millis(), user_id, passkey_id],
+            )
+            .map_err(|e| format!("保存 Passkey 免密密钥失败: {e}"))?;
+        Ok(n > 0)
+    }
+
     pub fn delete_passkey_for_user(&self, user_id: &str, passkey_id: &str) -> Result<bool, String> {
         let conn = self.conn.lock().map_err(|_| "数据库锁异常".to_string())?;
         let n = conn

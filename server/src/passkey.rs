@@ -38,6 +38,11 @@ enum PendingAuthKind {
         user_id: String,
         state: PasskeyAuthentication,
     },
+    BindPrf {
+        user_id: String,
+        passkey_id: String,
+        state: PasskeyAuthentication,
+    },
 }
 
 struct PendingAuth {
@@ -484,6 +489,9 @@ async fn handle_login_finish(
             };
             (record, user, passkey, auth_result)
         }
+        PendingAuthKind::BindPrf { .. } => {
+            return json_err(StatusCode::BAD_REQUEST, "Passkey 请求类型无效");
+        }
     };
     let _ = passkey.update_credential(&auth_result);
     record.cred_json = serde_json::to_string(&passkey).unwrap_or(record.cred_json);
@@ -543,6 +551,157 @@ async fn handle_login_finish(
     resp
 }
 
+async fn handle_bind_prf_start(
+    State(state): State<PasskeyAppState>,
+    Path(passkey_id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let (_sid, user, _ctx, _) = match require_unlocked(&state.hub, &state.sessions, &headers) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let webauthn = match resolve_webauthn(&headers) {
+        Ok(w) => w,
+        Err(e) => return json_err(StatusCode::BAD_REQUEST, e),
+    };
+    let records = state
+        .hub
+        .db
+        .list_passkeys_for_user(&user.id)
+        .unwrap_or_default();
+    let Some(record) = records.into_iter().find(|r| r.id == passkey_id) else {
+        return json_err(StatusCode::NOT_FOUND, "Passkey 不存在");
+    };
+    let passkey: Passkey = match serde_json::from_str(&record.cred_json) {
+        Ok(p) => p,
+        Err(_) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, "Passkey 数据异常"),
+    };
+    let (rcr, auth_state) = match webauthn.start_passkey_authentication(&[passkey]) {
+        Ok(res) => res,
+        Err(e) => {
+            return json_err(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("发起验证失败: {e}"),
+            )
+        }
+    };
+    let flow_id = format!("pp_{}", new_short_id());
+    {
+        let mut map = state.pending.auths.lock().expect("auths poisoned");
+        let now = now_millis();
+        map.retain(|_, v| v.expires_at > now);
+        map.insert(
+            flow_id.clone(),
+            PendingAuth {
+                kind: PendingAuthKind::BindPrf {
+                    user_id: user.id,
+                    passkey_id,
+                    state: auth_state,
+                },
+                expires_at: now + CHALLENGE_TTL_MS,
+            },
+        );
+    }
+    json_ok(json!({
+        "flowId": flow_id,
+        "options": rcr,
+        "prfSalt": prf_salt_b64(),
+    }))
+}
+
+async fn handle_bind_prf_finish(
+    State(state): State<PasskeyAppState>,
+    Path(passkey_id): Path<String>,
+    headers: HeaderMap,
+    Json(args): Json<LoginFinishArgs>,
+) -> Response {
+    let (_sid, user, ctx, _) = match require_unlocked(&state.hub, &state.sessions, &headers) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let webauthn = match resolve_webauthn(&headers) {
+        Ok(w) => w,
+        Err(e) => return json_err(StatusCode::BAD_REQUEST, e),
+    };
+    let pending = {
+        let mut map = state.pending.auths.lock().expect("auths poisoned");
+        map.remove(&args.flow_id)
+    };
+    let Some(pending) = pending else {
+        return json_err(StatusCode::BAD_REQUEST, "验证请求已过期");
+    };
+    if pending.expires_at <= now_millis() {
+        return json_err(StatusCode::BAD_REQUEST, "验证请求已过期");
+    }
+    let PendingAuthKind::BindPrf {
+        user_id,
+        passkey_id: expected_pk_id,
+        state: auth_state,
+    } = pending.kind
+    else {
+        return json_err(StatusCode::BAD_REQUEST, "验证请求无效");
+    };
+    if user_id != user.id || expected_pk_id != passkey_id {
+        return json_err(StatusCode::FORBIDDEN, "Passkey 归属不匹配");
+    }
+
+    let auth_result = match webauthn.finish_passkey_authentication(&args.credential, &auth_state) {
+        Ok(res) => res,
+        Err(_) => return json_err(StatusCode::UNAUTHORIZED, "Passkey 验证失败"),
+    };
+    let Some(mut record) = state
+        .hub
+        .db
+        .find_passkey_by_cred_id(auth_result.cred_id())
+        .ok()
+        .flatten()
+    else {
+        return json_err(StatusCode::NOT_FOUND, "Passkey 不存在");
+    };
+    if record.id != passkey_id || record.user_id != user.id {
+        return json_err(StatusCode::FORBIDDEN, "Passkey 不匹配");
+    }
+    if let Ok(mut passkey) = serde_json::from_str::<Passkey>(&record.cred_json) {
+        let _ = passkey.update_credential(&auth_result);
+        record.cred_json = serde_json::to_string(&passkey).unwrap_or(record.cred_json);
+        let _ = state
+            .hub
+            .db
+            .update_passkey_after_auth(&record.id, &record.cred_json);
+    }
+
+    let Some(prf_b64) = args
+        .prf_output
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
+        return json_err(
+            StatusCode::BAD_REQUEST,
+            "当前浏览器或密码管理器不支持免密解锁（未返回 PRF）",
+        );
+    };
+    let Ok(prf_raw) = BASE64URL_NOPAD.decode(prf_b64.as_bytes()) else {
+        return json_err(StatusCode::BAD_REQUEST, "免密密钥格式无效");
+    };
+    if prf_raw.len() < 16 {
+        return json_err(StatusCode::BAD_REQUEST, "免密密钥长度不足");
+    }
+    let kek = crypto::derive_prf_kek(&prf_raw);
+    let wrapped = match crypto::wrap_key_with_kek(&kek, &format!("dek:prf:{}", user.id), &*ctx.dek) {
+        Ok(v) => v,
+        Err(e) => return json_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+    if let Err(e) = state
+        .hub
+        .db
+        .set_passkey_prf_wrapped_dek(&user.id, &passkey_id, &wrapped)
+    {
+        return json_err(StatusCode::INTERNAL_SERVER_ERROR, e);
+    }
+    json_ok(json!({ "id": passkey_id, "hasPrf": true }))
+}
+
 pub fn passkey_routes(hub: Arc<TenantHub>, sessions: Arc<SessionStore>) -> Router {
     let state = PasskeyAppState {
         hub,
@@ -552,6 +711,8 @@ pub fn passkey_routes(hub: Arc<TenantHub>, sessions: Arc<SessionStore>) -> Route
     Router::new()
         .route("/api/passkey/list", get(handle_list))
         .route("/api/passkey/:id", delete(handle_delete))
+        .route("/api/passkey/:id/prf/start", post(handle_bind_prf_start))
+        .route("/api/passkey/:id/prf/finish", post(handle_bind_prf_finish))
         .route("/api/passkey/register/start", post(handle_register_start))
         .route("/api/passkey/register/finish", post(handle_register_finish))
         .route("/api/passkey/login/start", post(handle_login_start))

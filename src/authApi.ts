@@ -63,6 +63,17 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   ) as ArrayBuffer;
 }
 
+function extractPrfEnabled(cred: PublicKeyCredential): boolean {
+  try {
+    const ext = cred.getClientExtensionResults() as {
+      prf?: { enabled?: boolean; results?: { first?: unknown } };
+    } | null;
+    return Boolean(ext?.prf?.enabled || ext?.prf?.results?.first);
+  } catch {
+    return false;
+  }
+}
+
 function extractPrfFirstB64(cred: PublicKeyCredential): string | null {
   try {
     const ext = cred.getClientExtensionResults() as {
@@ -227,6 +238,7 @@ export const authApi = {
 
     const resp = cred.response as AuthenticatorAttestationResponse;
     const prfOutput = extractPrfFirstB64(cred);
+    const prfEnabled = extractPrfEnabled(cred);
 
     const payload = {
       id: cred.id,
@@ -240,7 +252,103 @@ export const authApi = {
       extensions: {},
     };
 
-    return reqJson('/api/passkey/register/finish', 'POST', {
+    const created = await reqJson<{ id: string; name: string; hasPrf: boolean }>(
+      '/api/passkey/register/finish',
+      'POST',
+      {
+        flowId: start.flowId,
+        credential: payload,
+        prfOutput,
+      },
+    );
+
+    if (!created.hasPrf && prfEnabled) {
+      try {
+        const upgraded = await authApi.enablePasskeyPrf(created.id);
+        return { ...created, hasPrf: upgraded.hasPrf };
+      } catch {
+        // Keep the registered passkey even if the second PRF verification step was skipped
+      }
+    }
+    return created;
+  },
+
+  async enablePasskeyPrf(id: string): Promise<{ id: string; hasPrf: boolean }> {
+    const start = await reqJson<{
+      flowId: string;
+      options: { publicKey: Record<string, unknown> };
+      prfSalt: string;
+    }>(`/api/passkey/${encodeURIComponent(id)}/prf/start`, 'POST', {});
+
+    const pk = start.options.publicKey;
+    const rawAllow = Array.isArray(pk.allowCredentials)
+      ? (pk.allowCredentials as Array<{
+          id: string;
+          type: PublicKeyCredentialType;
+          transports?: AuthenticatorTransport[];
+        }>)
+      : [];
+
+    const reqOptions: PublicKeyCredentialRequestOptions = {
+      challenge: toArrayBuffer(b64UrlToBytes(String(pk.challenge))),
+      rpId: typeof pk.rpId === 'string' ? pk.rpId : undefined,
+      timeout: 60000,
+      userVerification:
+        (pk.userVerification as UserVerificationRequirement | undefined) ?? 'preferred',
+      ...(rawAllow.length > 0
+        ? {
+            allowCredentials: rawAllow.map((c) => ({
+              type: c.type,
+              id: toArrayBuffer(b64UrlToBytes(c.id)),
+              ...(c.transports ? { transports: c.transports } : {}),
+            })),
+          }
+        : {}),
+      extensions: {
+        prf: {
+          eval: {
+            first: toArrayBuffer(b64UrlToBytes(start.prfSalt)),
+          },
+        },
+      } as AuthenticationExtensionsClientInputs,
+    };
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 65000);
+    let cred: PublicKeyCredential | null = null;
+    try {
+      cred = (await navigator.credentials.get({
+        publicKey: reqOptions,
+        signal: controller.signal,
+      })) as PublicKeyCredential | null;
+    } catch (err) {
+      if (controller.signal.aborted) {
+        throw new Error('Passkey 响应超时，请重试');
+      }
+      throw err;
+    } finally {
+      window.clearTimeout(timer);
+    }
+    if (!cred) {
+      throw new Error('已取消验证');
+    }
+
+    const resp = cred.response as AuthenticatorAssertionResponse;
+    const prfOutput = extractPrfFirstB64(cred);
+    const payload = {
+      id: cred.id,
+      rawId: bytesToB64Url(cred.rawId),
+      type: cred.type,
+      response: {
+        authenticatorData: bytesToB64Url(resp.authenticatorData),
+        clientDataJSON: bytesToB64Url(resp.clientDataJSON),
+        signature: bytesToB64Url(resp.signature),
+        userHandle: resp.userHandle ? bytesToB64Url(resp.userHandle) : null,
+      },
+      extensions: {},
+    };
+
+    return reqJson(`/api/passkey/${encodeURIComponent(id)}/prf/finish`, 'POST', {
       flowId: start.flowId,
       credential: payload,
       prfOutput,
