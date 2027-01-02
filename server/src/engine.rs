@@ -3057,6 +3057,7 @@ pub fn default_workspace_data() -> WorkspaceData {
         group_mode: GroupOrchestrationMode::Auto,
         custom_groups: Vec::new(),
         override_base_yaml: String::new(),
+        replace_base_yaml: false,
         extra_rules: Vec::new(),
         created_at: now,
         updated_at: now,
@@ -3278,6 +3279,15 @@ pub fn resolve_output_groups(
     }
 }
 
+pub fn validate_base_yaml(raw: &str) -> Result<(), String> {
+    if raw.trim().is_empty() {
+        return Ok(());
+    }
+    parse_map(raw)
+        .map(|_| ())
+        .map_err(|e| format!("YAML 头部语法错误: {e}"))
+}
+
 pub fn compile_output_subscription_with_templates(
     output: &OutputSubscription,
     templates: &[ConfigTemplate],
@@ -3370,7 +3380,17 @@ fn compile_output_subscription_inner(
         .map(str::to_string)
         .unwrap_or_else(default_base_yaml);
 
-    let merged_base_yaml = if output.override_base_yaml.trim().is_empty() {
+    let merged_base_yaml = if output.replace_base_yaml {
+        if output.override_base_yaml.trim().is_empty() {
+            String::new()
+        } else {
+            let mut map = parse_map(&output.override_base_yaml).unwrap_or_default();
+            for k in SPLIT_KEYS {
+                map.shift_remove(*k);
+            }
+            dump_map(&map)
+        }
+    } else if output.override_base_yaml.trim().is_empty() {
         base_raw
     } else {
         let mut base_map = parse_map(&base_raw).unwrap_or_default();
@@ -4567,6 +4587,7 @@ pub fn migrate_v1_profiles_to_v2(
             group_mode: GroupOrchestrationMode::Board,
             custom_groups: remapped_groups,
             override_base_yaml: String::new(),
+            replace_base_yaml: false,
             extra_rules: Vec::new(),
             created_at: prof.meta.created_at,
             updated_at: prof.meta.updated_at,
@@ -5541,6 +5562,7 @@ rules:
                 tpl_b.proxy_groups[0].clone(),
             ],
             override_base_yaml: String::new(),
+            replace_base_yaml: false,
             extra_rules: vec![
                 RuleEntry::new("DOMAIN-SUFFIX", "openai.com", "🤖 AI", false),
                 RuleEntry::new("RULE-SET", "custom_ai", "🤖 AI", false),
@@ -5619,6 +5641,7 @@ rules:
             group_mode: GroupOrchestrationMode::Board,
             custom_groups: tpl.proxy_groups.clone(),
             override_base_yaml: String::new(),
+            replace_base_yaml: false,
             extra_rules: vec![
                 RuleEntry::new("DOMAIN-SUFFIX", "nas.lan", "DIRECT", false),
                 RuleEntry::new("DOMAIN-SUFFIX", "openai.com", "DIRECT", false),
@@ -5944,5 +5967,63 @@ rules:
         assert!(!ws.outputs[0].custom_groups[0]
             .proxies
             .contains(&"Node-B".to_string()));
+    }
+
+    #[test]
+    fn test_replace_base_yaml_and_validate_base_yaml() {
+        assert!(validate_base_yaml("").is_ok());
+        assert!(validate_base_yaml("mixed-port: 7890\ndns:\n  enable: true\n").is_ok());
+        assert!(validate_base_yaml("- not-a-map\n").is_err());
+        assert!(validate_base_yaml("mixed-port: [unclosed\n").is_err());
+
+        let tpl = ConfigTemplate {
+            id: "tpl_base".to_string(),
+            name: "模板".to_string(),
+            base_config_yaml: "external-controller: 0.0.0.0:9090\nsecret: 'old'\nmixed-port: 7890\nallow-lan: true\n".to_string(),
+            proxy_groups: vec![build_proxy_group(
+                None,
+                "🚀 节点选择",
+                "select",
+                vec!["DIRECT".to_string()],
+                None,
+                None,
+                None,
+                true,
+            )],
+            rules: vec![RuleEntry::new("MATCH", "", "🚀 节点选择", false)],
+            rule_providers_yaml: String::new(),
+            created_at: 0,
+            updated_at: 0,
+        };
+
+        // Legacy merge mode (replace_base_yaml = false) keeps untouched keys from template
+        let merged_out = OutputSubscription {
+            id: "o_merge".to_string(),
+            name: "合并".to_string(),
+            template_id: "tpl_base".to_string(),
+            override_base_yaml: "mixed-port: 7891\n".to_string(),
+            replace_base_yaml: false,
+            ..Default::default()
+        };
+        let merged_yaml = compile_output_subscription_with_templates(&merged_out, &[tpl.clone()], &[]);
+        assert!(merged_yaml.contains("mixed-port: 7891"));
+        assert!(merged_yaml.contains("external-controller: 0.0.0.0:9090"));
+        assert!(merged_yaml.contains("allow-lan: true"));
+
+        // Full replace mode (replace_base_yaml = true) allows deleting keys and strips split keys
+        let replaced_out = OutputSubscription {
+            id: "o_replace".to_string(),
+            name: "替换".to_string(),
+            template_id: "tpl_base".to_string(),
+            override_base_yaml: "mixed-port: 7892\nsecret: 'new-secret'\nproxies:\n  - fake\n".to_string(),
+            replace_base_yaml: true,
+            ..Default::default()
+        };
+        let replaced_yaml = compile_output_subscription_with_templates(&replaced_out, &[tpl], &[]);
+        assert!(replaced_yaml.contains("mixed-port: 7892"));
+        assert!(replaced_yaml.contains("new-secret"));
+        assert!(!replaced_yaml.contains("external-controller"));
+        assert!(!replaced_yaml.contains("allow-lan"));
+        assert!(!replaced_yaml.contains("- fake"));
     }
 }

@@ -80,6 +80,7 @@ export interface OutputSubscription {
   groupMode: GroupOrchestrationMode;
   customGroups: ProxyGroupEntry[];
   overrideBaseYaml: string;
+  replaceBaseYaml?: boolean;
   extraRules: RuleEntry[];
   createdAt: number;
   updatedAt: number;

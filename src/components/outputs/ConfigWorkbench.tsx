@@ -116,6 +116,7 @@ function draftFingerprint(draft: {
   selectedGroups: ProxyGroupEntry[];
   extraRules: RuleEntry[];
   overrideBaseYaml: string;
+  replaceBaseYaml: boolean;
 }): string {
   return JSON.stringify({
     name: draft.name.trim(),
@@ -130,6 +131,7 @@ function draftFingerprint(draft: {
     })),
     extraRules: draft.extraRules,
     overrideBaseYaml: draft.overrideBaseYaml,
+    replaceBaseYaml: draft.replaceBaseYaml,
   });
 }
 
@@ -255,6 +257,9 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
   const [overrideBaseYaml, setOverrideBaseYaml] = useState(
     initial?.overrideBaseYaml ?? '',
   );
+  const [replaceBaseYaml, setReplaceBaseYaml] = useState(
+    Boolean(initial?.replaceBaseYaml),
+  );
 
   const currentFingerprint = useMemo(
     () =>
@@ -268,6 +273,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
         selectedGroups,
         extraRules,
         overrideBaseYaml,
+        replaceBaseYaml,
       }),
     [
       name,
@@ -279,6 +285,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
       selectedGroups,
       extraRules,
       overrideBaseYaml,
+      replaceBaseYaml,
     ],
   );
 
@@ -354,6 +361,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
         proxies: dedupeProxies(g.proxies, g.name),
       })),
       overrideBaseYaml,
+      replaceBaseYaml,
       extraRules,
       createdAt: initial?.createdAt ?? now,
       updatedAt: now,
@@ -424,7 +432,7 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
     }, 400);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, name, alias, overrideBaseYaml]);
+  }, [step, name, alias, overrideBaseYaml, replaceBaseYaml]);
 
   const allTemplateRuleKeys = useMemo(() => {
     const set = new Set<string>();
@@ -978,13 +986,17 @@ export const ConfigWorkbench: React.FC<ConfigWorkbenchProps> = ({
             effectiveRuleCount={effectiveRuleCount}
             customRuleCount={customRules.length}
             overrideBaseYaml={overrideBaseYaml}
+            replaceBaseYaml={replaceBaseYaml}
             previewYaml={previewYaml}
             previewLoading={previewLoading}
             previewError={previewError}
             saving={saving}
             onChangeName={setName}
             onChangeAlias={setAlias}
-            onChangeOverrideBaseYaml={setOverrideBaseYaml}
+            onChangeBaseYaml={(yaml, replace) => {
+              setOverrideBaseYaml(yaml);
+              setReplaceBaseYaml(replace);
+            }}
             onOpenCustomRules={() => setCustomRulesOpen(true)}
             onSave={() => void persistDraft(false)}
             onCopySubUrl={() => void handleCopySubUrl()}

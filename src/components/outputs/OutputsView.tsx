@@ -92,7 +92,14 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
     output: OutputSubscription | null;
     step: 0 | 1 | 2 | 3;
   } | null>(null);
-  const [yamlOutput, setYamlOutput] = useState<OutputSubscription | null>(null);
+  const [yamlOutputId, setYamlOutputId] = useState<string | null>(null);
+  const yamlOutput = useMemo(
+    () =>
+      yamlOutputId
+        ? snapshot.outputs.find((o) => o.id === yamlOutputId) ?? null
+        : null,
+    [yamlOutputId, snapshot.outputs],
+  );
   const [qrTarget, setQrTarget] = useState<{
     name: string;
     url: string;
@@ -557,7 +564,7 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
                       <span className="hidden sm:inline-block h-4 w-px bg-line shrink-0" />
                       <button
                         type="button"
-                        onClick={() => setYamlOutput(out)}
+                        onClick={() => setYamlOutputId(out.id)}
                         className="cb-dock-btn h-8 px-2.5 sm:px-3 text-[13px] font-medium inline-flex items-center gap-1.5"
                       >
                         <FileCode2 className="w-3.5 h-3.5" />
@@ -599,7 +606,8 @@ export const OutputsView: React.FC<OutputsViewProps> = ({
       {yamlOutput && (
         <OutputYamlModal
           output={yamlOutput}
-          onClose={() => setYamlOutput(null)}
+          onSaveOutput={onUpdateOutput}
+          onClose={() => setYamlOutputId(null)}
           onNotify={onNotify}
         />
       )}

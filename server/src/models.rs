@@ -403,6 +403,8 @@ pub struct OutputSubscription {
     pub group_mode: GroupOrchestrationMode,
     pub custom_groups: Vec<ProxyGroupEntry>,
     pub override_base_yaml: String,
+    #[serde(default)]
+    pub replace_base_yaml: bool,
     pub extra_rules: Vec<RuleEntry>,
     pub created_at: i64,
     pub updated_at: i64,
@@ -422,6 +424,7 @@ impl Default for OutputSubscription {
             group_mode: GroupOrchestrationMode::Auto,
             custom_groups: Vec::new(),
             override_base_yaml: String::new(),
+            replace_base_yaml: false,
             extra_rules: Vec::new(),
             created_at: now,
             updated_at: now,

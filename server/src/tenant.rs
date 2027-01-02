@@ -1132,6 +1132,7 @@ impl TenantHub {
                     group_mode: GroupOrchestrationMode::Auto,
                     custom_groups: Vec::new(),
                     override_base_yaml: String::new(),
+                    replace_base_yaml: false,
                     extra_rules: Vec::new(),
                     created_at: now,
                     updated_at: now,
@@ -1329,6 +1330,7 @@ impl TenantHub {
                     group_mode: GroupOrchestrationMode::Auto,
                     custom_groups: Vec::new(),
                     override_base_yaml: String::new(),
+                    replace_base_yaml: false,
                     extra_rules: Vec::new(),
                     created_at: now,
                     updated_at: now,
@@ -1342,6 +1344,7 @@ impl TenantHub {
     }
 
     pub fn cmd_create_output(&self, ctx: &TenantContext, mut output: OutputSubscription) -> Result<WorkspaceSnapshot, String> {
+        engine::validate_base_yaml(&output.override_base_yaml)?;
         let now = now_millis();
         if output.id.trim().is_empty() {
             output.id = new_short_id();
@@ -1372,6 +1375,7 @@ impl TenantHub {
         if output.name.trim().is_empty() {
             return Err("订阅名称不能为空".to_string());
         }
+        engine::validate_base_yaml(&output.override_base_yaml)?;
         output.name = output.name.trim().to_string();
         output.alias = output
             .alias
@@ -1487,6 +1491,7 @@ impl TenantHub {
     }
 
     pub fn cmd_preview_compiled_output(&self, ctx: &TenantContext, output: OutputSubscription) -> Result<String, String> {
+        engine::validate_base_yaml(&output.override_base_yaml)?;
         self.with_vault_read(ctx, |vault| {
             Ok(engine::compile_output_subscription_with_templates(
                 &output,

@@ -1,15 +1,15 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  ChevronDown,
-  ChevronUp,
   Copy,
   Download,
   ExternalLink,
   Loader2,
   QrCode,
   RefreshCw,
+  RotateCcw,
   Save,
 } from 'lucide-react';
+import { extractYamlHeader, handleYamlTabKeyDown } from '../../../utils/yamlHeader';
 
 export interface StepFinalPanelProps {
   name: string;
@@ -20,13 +20,14 @@ export interface StepFinalPanelProps {
   effectiveRuleCount: number;
   customRuleCount: number;
   overrideBaseYaml: string;
+  replaceBaseYaml: boolean;
   previewYaml: string;
   previewLoading: boolean;
   previewError: string;
   saving: boolean;
   onChangeName: (v: string) => void;
   onChangeAlias: (v: string) => void;
-  onChangeOverrideBaseYaml: (v: string) => void;
+  onChangeBaseYaml: (yaml: string, replace: boolean) => void;
   onOpenCustomRules: () => void;
   onSave: () => void;
   onCopySubUrl: () => void;
@@ -46,13 +47,14 @@ export const StepFinalPanel: React.FC<StepFinalPanelProps> = ({
   effectiveRuleCount,
   customRuleCount,
   overrideBaseYaml,
+  replaceBaseYaml,
   previewYaml,
   previewLoading,
   previewError,
   saving,
   onChangeName,
   onChangeAlias,
-  onChangeOverrideBaseYaml,
+  onChangeBaseYaml,
   onOpenCustomRules,
   onSave,
   onCopySubUrl,
@@ -62,9 +64,15 @@ export const StepFinalPanel: React.FC<StepFinalPanelProps> = ({
   onRefreshPreview,
   onCopyYaml,
 }) => {
-  const [overrideOpen, setOverrideOpen] = useState(
-    Boolean(overrideBaseYaml.trim()),
+  const [paneMode, setPaneMode] = useState<'preview' | 'edit'>('preview');
+
+  const isCustomized = replaceBaseYaml || overrideBaseYaml.trim().length > 0;
+  const extractedHeader = useMemo(
+    () => extractYamlHeader(previewYaml),
+    [previewYaml],
   );
+  const editorValue = replaceBaseYaml ? overrideBaseYaml : extractedHeader;
+  const editorLines = editorValue ? editorValue.split('\n').length : 0;
 
   const previewLines = previewYaml ? previewYaml.split('\n').length : 0;
   const previewBytes = new Blob([previewYaml]).size;
@@ -130,30 +138,16 @@ export const StepFinalPanel: React.FC<StepFinalPanelProps> = ({
               {customRuleCount} ›
             </span>
           </button>
-        </div>
-
-        <div className="cb-panel p-3.5 space-y-2.5">
           <button
             type="button"
-            onClick={() => setOverrideOpen((v) => !v)}
-            className="w-full flex items-center justify-between text-[13.5px] font-medium text-muted hover:text-ink"
+            onClick={() => setPaneMode('edit')}
+            className="w-full flex justify-between items-center text-left hover:text-accent transition-colors pt-0.5"
           >
-            <span>覆盖基础 YAML</span>
-            {overrideOpen ? (
-              <ChevronUp className="w-4 h-4" />
-            ) : (
-              <ChevronDown className="w-4 h-4" />
-            )}
+            <span>YAML 头部</span>
+            <span className="font-medium text-accent">
+              {isCustomized ? '已自定义' : '默认'} ›
+            </span>
           </button>
-          {overrideOpen && (
-            <textarea
-              rows={6}
-              value={overrideBaseYaml}
-              onChange={(e) => onChangeOverrideBaseYaml(e.target.value)}
-              placeholder={'mixed-port: 7890\nallow-lan: true'}
-              className="cb-input w-full p-2.5 font-mono text-[13px] leading-relaxed"
-            />
-          )}
         </div>
 
         <div className="mt-auto space-y-2.5 pt-2">
@@ -204,55 +198,132 @@ export const StepFinalPanel: React.FC<StepFinalPanelProps> = ({
         </div>
       </div>
 
-      {/* Right: Live Compiled YAML */}
-      <div className="flex-1 min-w-0 min-h-[340px] md:min-h-0 cb-card p-4 md:p-5 flex flex-col overflow-hidden">
+      {/* Right: Live Compiled YAML Preview / Base Header Editor */}
+      <div className="flex-1 min-w-0 min-h-[380px] md:min-h-0 cb-card p-4 md:p-5 flex flex-col overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-line shrink-0">
-          <div className="flex items-center gap-2.5 text-[15px] font-semibold text-ink">
-            <span>YAML 预览</span>
-            {!previewLoading && previewYaml && (
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="inline-flex p-1 rounded-xl bg-soft border border-line">
+              <button
+                type="button"
+                onClick={() => setPaneMode('preview')}
+                className={`px-3 py-1 rounded-lg text-[13.5px] transition-colors ${
+                  paneMode === 'preview'
+                    ? 'bg-surface text-accentInk font-semibold shadow-sm'
+                    : 'text-muted hover:text-ink font-medium'
+                }`}
+              >
+                YAML 预览
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaneMode('edit')}
+                className={`px-3 py-1 rounded-lg text-[13.5px] transition-colors ${
+                  paneMode === 'edit'
+                    ? 'bg-surface text-accentInk font-semibold shadow-sm'
+                    : 'text-muted hover:text-ink font-medium'
+                }`}
+              >
+                编辑头部
+              </button>
+            </div>
+
+            {paneMode === 'preview' ? (
+              !previewLoading && previewYaml ? (
+                <span className="font-mono text-[13px] font-normal text-subtle">
+                  {previewLines} 行 · {previewSizeLabel}
+                </span>
+              ) : null
+            ) : (
               <span className="font-mono text-[13px] font-normal text-subtle">
-                {previewLines} 行 · {previewSizeLabel}
+                {editorLines} 行
               </span>
             )}
           </div>
+
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={previewLoading}
-              onClick={onRefreshPreview}
-              className="h-9 px-3.5 cb-btn-secondary text-[13.5px] font-medium inline-flex items-center gap-1.5"
-            >
-              <RefreshCw
-                className={`w-4 h-4 ${previewLoading ? 'animate-spin' : ''}`}
-              />
-              <span>刷新</span>
-            </button>
-            <button
-              type="button"
-              disabled={!previewYaml}
-              onClick={onCopyYaml}
-              className="h-9 px-3.5 cb-btn-secondary text-[13.5px] font-medium inline-flex items-center gap-1.5"
-            >
-              <Copy className="w-4 h-4" />
-              <span>复制 YAML</span>
-            </button>
+            {paneMode === 'preview' ? (
+              <>
+                <button
+                  type="button"
+                  disabled={previewLoading}
+                  onClick={onRefreshPreview}
+                  className="h-9 px-3.5 cb-btn-secondary text-[13.5px] font-medium inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw
+                    className={`w-4 h-4 ${previewLoading ? 'animate-spin' : ''}`}
+                  />
+                  <span>刷新</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!previewYaml}
+                  onClick={onCopyYaml}
+                  className="h-9 px-3.5 cb-btn-secondary text-[13.5px] font-medium inline-flex items-center gap-1.5"
+                >
+                  <Copy className="w-4 h-4" />
+                  <span>复制 YAML</span>
+                </button>
+              </>
+            ) : (
+              isCustomized && (
+                <button
+                  type="button"
+                  onClick={() => onChangeBaseYaml('', false)}
+                  className="h-9 px-3.5 cb-btn-secondary text-[13.5px] font-medium inline-flex items-center gap-1.5"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>恢复默认</span>
+                </button>
+              )
+            )}
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 mt-3.5 overflow-auto">
-          {previewLoading ? (
-            <div className="h-full min-h-[180px] flex items-center justify-center gap-2 text-[14px] text-muted">
-              <Loader2 className="w-5 h-5 animate-spin text-accent" />
-              <span>生成中...</span>
-            </div>
-          ) : previewError ? (
-            <div className="cb-panel p-4 text-[14px] text-danger">
-              {previewError}
+        <div className="flex-1 min-h-0 mt-3.5 flex flex-col overflow-hidden">
+          {paneMode === 'preview' ? (
+            <div className="flex-1 min-h-0 overflow-auto">
+              {previewLoading ? (
+                <div className="h-full min-h-[180px] flex items-center justify-center gap-2 text-[14px] text-muted">
+                  <Loader2 className="w-5 h-5 animate-spin text-accent" />
+                  <span>生成中...</span>
+                </div>
+              ) : previewError ? (
+                <div className="cb-panel p-4 text-[14px] text-danger">
+                  {previewError}
+                </div>
+              ) : (
+                <pre className="cb-panel p-4 font-mono text-[13px] text-ink leading-relaxed select-all whitespace-pre overflow-x-auto">
+                  {previewYaml}
+                </pre>
+              )}
             </div>
           ) : (
-            <pre className="cb-panel p-4 font-mono text-[13px] text-ink leading-relaxed select-all whitespace-pre overflow-x-auto">
-              {previewYaml}
-            </pre>
+            <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden">
+              {previewError && (
+                <div className="px-3.5 py-2.5 rounded-xl cb-badge-rose text-[13px] font-medium shrink-0">
+                  {previewError}
+                </div>
+              )}
+              {previewLoading && !replaceBaseYaml && !previewYaml ? (
+                <div className="flex-1 flex items-center justify-center gap-2 text-[14px] text-muted">
+                  <Loader2 className="w-5 h-5 animate-spin text-accent" />
+                  <span>加载中...</span>
+                </div>
+              ) : (
+                <textarea
+                  value={editorValue}
+                  spellCheck={false}
+                  onChange={(e) => onChangeBaseYaml(e.target.value, true)}
+                  onKeyDown={(e) =>
+                    handleYamlTabKeyDown(e, editorValue, (next) =>
+                      onChangeBaseYaml(next, true),
+                    )
+                  }
+                  placeholder={'mixed-port: 7890\nallow-lan: true'}
+                  className="cb-input flex-1 min-h-[280px] w-full p-4 font-mono text-[13px] text-ink leading-relaxed resize-none whitespace-pre overflow-auto"
+                />
+              )}
+            </div>
           )}
         </div>
       </div>

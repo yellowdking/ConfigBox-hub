@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -6,9 +6,12 @@ import {
   ExternalLink,
   FileUp,
   Loader2,
+  RotateCcw,
+  Save,
 } from 'lucide-react';
 import { api, formatError } from '../../api';
 import { copyToClipboard } from '../../utils/clipboard';
+import { extractYamlHeader, handleYamlTabKeyDown } from '../../utils/yamlHeader';
 import type { OutputSubscription } from '../../types';
 import { ModalShell } from '../common/ModalShell';
 import { QrCodeSvg } from '../common/QrCodeSvg';
@@ -94,12 +97,14 @@ export const OutputQrModal: React.FC<OutputQrModalProps> = ({
 
 export interface OutputYamlModalProps {
   output: OutputSubscription;
+  onSaveOutput?: (updated: OutputSubscription) => Promise<boolean>;
   onClose: () => void;
   onNotify: (msg: string, isError?: boolean) => void;
 }
 
 export const OutputYamlModal: React.FC<OutputYamlModalProps> = ({
   output,
+  onSaveOutput,
   onClose,
   onNotify,
 }) => {
@@ -107,6 +112,24 @@ export const OutputYamlModal: React.FC<OutputYamlModalProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [mode, setMode] = useState<'preview' | 'edit'>('preview');
+  const [draftBaseYaml, setDraftBaseYaml] = useState(output.overrideBaseYaml ?? '');
+  const [draftReplace, setDraftReplace] = useState(Boolean(output.replaceBaseYaml));
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const loadPreview = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await api.compileOutputPreview(output.id);
+      setYamlText(res);
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -127,6 +150,10 @@ export const OutputYamlModal: React.FC<OutputYamlModalProps> = ({
       cancelled = true;
     };
   }, [output.id]);
+
+  const extractedHeader = useMemo(() => extractYamlHeader(yamlText), [yamlText]);
+  const editorValue = draftReplace ? draftBaseYaml : extractedHeader;
+  const isCustomized = draftReplace || draftBaseYaml.trim().length > 0;
 
   const lineCount = yamlText ? yamlText.split('\n').length : 0;
   const byteSize = new Blob([yamlText]).size;
@@ -160,51 +187,175 @@ export const OutputYamlModal: React.FC<OutputYamlModalProps> = ({
     onNotify(`已下载 ${fileStem}.yaml`);
   };
 
+  const handleSaveHeader = async () => {
+    if (!onSaveOutput || saving) return;
+    setSaving(true);
+    try {
+      const ok = await onSaveOutput({
+        ...output,
+        overrideBaseYaml: draftReplace ? draftBaseYaml : '',
+        replaceBaseYaml: draftReplace,
+      });
+      if (ok) {
+        setDirty(false);
+        onNotify('已保存');
+        await loadPreview();
+        setMode('preview');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <ModalShell
       title={`${output.name} · YAML`}
       subtitle={loading ? undefined : `${lineCount} 行 · ${sizeLabel}`}
       onClose={onClose}
+      disabled={saving}
       maxWidthClass="max-w-3xl"
       footer={
-        <>
-          <button
-            type="button"
-            disabled={!yamlText}
-            onClick={handleDownload}
-            className="h-9 px-4 cb-btn-secondary text-[13.5px] font-medium inline-flex items-center gap-1.5"
-          >
-            <Download className="w-4 h-4" />
-            <span>下载 .yaml</span>
-          </button>
-          <button
-            type="button"
-            disabled={!yamlText}
-            onClick={() => void handleCopy()}
-            className="h-9 px-4 cb-btn-primary text-[13.5px] font-semibold inline-flex items-center gap-1.5"
-          >
-            {copied ? (
-              <Check className="w-4 h-4" />
-            ) : (
-              <Copy className="w-4 h-4" />
+        mode === 'edit' ? (
+          <>
+            {isCustomized && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setDraftBaseYaml('');
+                  setDraftReplace(false);
+                  setDirty(true);
+                  void api
+                    .previewCompiledOutput({
+                      ...output,
+                      overrideBaseYaml: '',
+                      replaceBaseYaml: false,
+                    })
+                    .then((res) => setYamlText(res))
+                    .catch(() => undefined);
+                }}
+                className="h-9 px-3.5 cb-btn-secondary text-[13.5px] font-medium inline-flex items-center gap-1.5 mr-auto"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>恢复默认</span>
+              </button>
             )}
-            <span>{copied ? '已复制' : '复制 YAML'}</span>
-          </button>
-        </>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                setDraftBaseYaml(output.overrideBaseYaml ?? '');
+                setDraftReplace(Boolean(output.replaceBaseYaml));
+                setDirty(false);
+                void loadPreview();
+                setMode('preview');
+              }}
+              className="h-9 px-4 cb-btn-ghost text-[13.5px] font-medium"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={saving || !dirty}
+              onClick={() => void handleSaveHeader()}
+              className="h-9 px-4 cb-btn-primary text-[13.5px] font-semibold inline-flex items-center gap-1.5"
+            >
+              {saving ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              <span>{saving ? '保存中...' : '保存'}</span>
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              disabled={!yamlText}
+              onClick={handleDownload}
+              className="h-9 px-4 cb-btn-secondary text-[13.5px] font-medium inline-flex items-center gap-1.5"
+            >
+              <Download className="w-4 h-4" />
+              <span>下载 .yaml</span>
+            </button>
+            <button
+              type="button"
+              disabled={!yamlText}
+              onClick={() => void handleCopy()}
+              className="h-9 px-4 cb-btn-primary text-[13.5px] font-semibold inline-flex items-center gap-1.5"
+            >
+              {copied ? (
+                <Check className="w-4 h-4" />
+              ) : (
+                <Copy className="w-4 h-4" />
+              )}
+              <span>{copied ? '已复制' : '复制 YAML'}</span>
+            </button>
+          </>
+        )
       }
     >
-      {loading ? (
-        <div className="py-12 flex items-center justify-center gap-2 text-[14px] text-muted">
-          <Loader2 className="w-5 h-5 animate-spin text-accent" />
-          <span>编译中...</span>
-        </div>
-      ) : error ? (
-        <div className="cb-panel p-4 text-[14px] text-danger">{error}</div>
-      ) : (
-        <pre className="cb-panel p-4 font-mono text-[13px] text-ink leading-relaxed overflow-auto max-h-[65dvh] sm:max-h-[62vh] select-all whitespace-pre">
-          {yamlText}
-        </pre>
-      )}
+      <div className="space-y-3">
+        {onSaveOutput && (
+          <div className="inline-flex p-1 rounded-xl bg-soft border border-line">
+            <button
+              type="button"
+              onClick={() => setMode('preview')}
+              className={`px-3.5 py-1.5 rounded-lg text-[13.5px] transition-colors ${
+                mode === 'preview'
+                  ? 'bg-surface text-accentInk shadow-sm font-semibold'
+                  : 'text-muted hover:text-ink font-medium'
+              }`}
+            >
+              完整预览
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('edit')}
+              className={`px-3.5 py-1.5 rounded-lg text-[13.5px] transition-colors ${
+                mode === 'edit'
+                  ? 'bg-surface text-accentInk shadow-sm font-semibold'
+                  : 'text-muted hover:text-ink font-medium'
+              }`}
+            >
+              编辑头部
+            </button>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="py-12 flex items-center justify-center gap-2 text-[14px] text-muted">
+            <Loader2 className="w-5 h-5 animate-spin text-accent" />
+            <span>编译中...</span>
+          </div>
+        ) : error ? (
+          <div className="cb-panel p-4 text-[14px] text-danger">{error}</div>
+        ) : mode === 'preview' ? (
+          <pre className="cb-panel p-4 font-mono text-[13px] text-ink leading-relaxed overflow-auto max-h-[60dvh] sm:max-h-[58vh] select-all whitespace-pre">
+            {yamlText}
+          </pre>
+        ) : (
+          <textarea
+            value={editorValue}
+            spellCheck={false}
+            onChange={(e) => {
+              setDraftBaseYaml(e.target.value);
+              setDraftReplace(true);
+              setDirty(true);
+            }}
+            onKeyDown={(e) =>
+              handleYamlTabKeyDown(e, editorValue, (next) => {
+                setDraftBaseYaml(next);
+                setDraftReplace(true);
+                setDirty(true);
+              })
+            }
+            placeholder={'mixed-port: 7890\nallow-lan: true'}
+            className="cb-input w-full h-[58dvh] sm:h-[54vh] p-4 font-mono text-[13px] text-ink leading-relaxed resize-none whitespace-pre overflow-auto"
+          />
+        )}
+      </div>
     </ModalShell>
   );
 };
